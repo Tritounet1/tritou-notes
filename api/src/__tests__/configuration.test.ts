@@ -8,6 +8,7 @@ vi.mock("../app", () => ({ default: { listen: mocks.listen } }));
 vi.mock("../services/schedulerService", () => ({ migrateLegacySchedulerJobs: mocks.migrate }));
 vi.mock("../services/documentService", () => ({ purgeExpiredTrash: async () => 0 }));
 vi.mock("../jobs/appWorker", () => ({ startAppWorker: () => undefined }));
+vi.mock("../services/aiScheduleService", () => ({ resyncAiSchedules: async () => 0 }));
 vi.mock("dotenv", () => ({ default: { config: mocks.dotenv } }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });

@@ -29,6 +29,7 @@ model User {
   mcpTokens         McpToken[]
   alerts            SchedulerAlert[]
   notifications     Notification[]
+  aiSchedules       AiSchedule[]
 }
 
 model Document {
@@ -191,6 +192,7 @@ model Conversation {
   created_at DateTime    @default(now())
   updated_at DateTime    @default(now()) @updatedAt
   messages   AiMessage[]
+  schedules  AiSchedule[]
 
   @@index([documentId])
   @@index([authorId])
@@ -348,4 +350,26 @@ model Notification {
   created_at DateTime  @default(now())
 
   @@index([userId, read_at])
+}
+
+// "Every Monday, summarise my watches": a prompt the assistant runs on a cron, as its user,
+// in its own conversation; the user is notified when the answer is ready.
+model AiSchedule {
+  id             Int           @id @default(autoincrement())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         Int
+  title          String
+  prompt         String
+  cron           String
+  active         Boolean       @default(true)
+  email          Boolean       @default(true)
+  /// Conversation receiving the runs (created at the first run).
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  conversationId Int?
+  last_run_at    DateTime?
+  next_run_at    DateTime?
+  last_error     String?
+  created_at     DateTime      @default(now())
+
+  @@index([userId])
 }

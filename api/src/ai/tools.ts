@@ -4,6 +4,7 @@ import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { resolveFolder } from "../utils/folderTree";
 import type { ToolDefinition } from "./openrouter";
 import { can, label, positiveInt, requirePermission, string, ToolError, type Tool, type ToolContext, type ToolResult } from "./toolKit";
+import { scheduleTools } from "./scheduleTools";
 import { scrapingTools } from "./scrapingTools";
 import { workspaceTools } from "./workspaceTools";
 
@@ -405,7 +406,7 @@ const pageTools: Record<string, Tool> = {
 
 };
 
-const tools: Record<string, Tool> = { ...pageTools, ...workspaceTools, ...scrapingTools };
+const tools: Record<string, Tool> = { ...pageTools, ...workspaceTools, ...scrapingTools, ...scheduleTools };
 
 export const toolDefinitions: ToolDefinition[] = Object.values(tools).map(({ definition }) => ({ type: "function", function: definition }));
 

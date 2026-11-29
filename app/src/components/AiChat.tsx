@@ -6,6 +6,7 @@ import { useConfirm } from "../hooks/useConfirm";
 import { notifyDocumentsChanged, notifySchedulersChanged } from "../utils/documentEvents";
 import { AssistantMessage, LiveReplyView, UserMessage, type ChatAction, type DisplayMessage } from "./ai/ChatMessages";
 import { ConversationList, type ConversationSummary } from "./ai/ConversationList";
+import { AiSchedules } from "./ai/AiSchedules";
 import { ModelPicker } from "./ai/ModelPicker";
 import { loadPages, matchPages, MAX_MENTIONS, mentionAt, type MentionedPage } from "./ai/pageMentions";
 
@@ -99,6 +100,9 @@ const TOOL_LABELS: Record<string, string> = {
   list_alerts: "Lecture des alertes",
   create_alert: "Création d’une alerte",
   delete_alert: "Suppression d’une alerte",
+  list_ai_schedules: "Lecture des tâches planifiées",
+  create_ai_schedule: "Planification d’une tâche",
+  delete_ai_schedule: "Suppression d’une tâche planifiée",
   list_users: "Lecture des utilisateurs",
   update_user_permissions: "Mise à jour des permissions",
 };
@@ -737,6 +741,18 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
             <h1 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">Assistant</h1>
           </div>
           {newButton(false)}
+          <AiSchedules
+            onOpenConversation={(id) => {
+              // A scheduled run may have created the conversation since the list was loaded.
+              apiFetch(`/api/ai/conversations?documentId=${scope}`)
+                .then((res) => (res.ok ? res.json() : null))
+                .then((list: ConversationSummary[] | null) => {
+                  if (list) setConversations(list);
+                  select(id);
+                })
+                .catch(() => select(id));
+            }}
+          />
           {list()}
         </aside>
       )}

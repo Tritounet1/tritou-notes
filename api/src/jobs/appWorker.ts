@@ -2,6 +2,7 @@ import { Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
 import config from "../config/config";
 import { prisma } from "../config/prismaClient";
+import { runAiSchedule } from "../services/aiScheduleService";
 import { evaluateAlerts } from "../services/alertService";
 import { notify } from "../services/notificationService";
 
@@ -18,6 +19,8 @@ export const appJobHandlers: Record<string, AppJobHandler> = {
     if (newlyFailing.length) await notifyFailures(schedulerId, newlyFailing);
     return { alerts, failing: newlyFailing.length };
   },
+  /** A scheduled assistant run (cron of an AiSchedule, or "run now"). */
+  "ai-schedule": async (job) => ({ result: await runAiSchedule((job.data as { aiScheduleId: number }).aiScheduleId) }),
 };
 
 interface FailingUrl {

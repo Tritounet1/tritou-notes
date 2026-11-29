@@ -80,3 +80,7 @@ Après chaque exécution d’un planificateur, le worker ajoute une tâche `sche
 ## Nouvelles tentatives et échecs répétés
 
 Pendant l’exécution d’un planificateur, une URL qui échoue est retentée deux fois, à 30 s d’intervalle (`SCRAPE_RETRIES`, `SCRAPE_RETRY_DELAY_MS`). Seul l’échec de la dernière tentative est enregistré dans l’historique et incrémente `InstanceScrape.consecutive_failures`, remis à zéro par un succès. Quand une URL atteint 3 exécutions ratées d’affilée, le worker la signale dans la tâche `scheduler-run`, et l’API prévient une seule fois les administrateurs et les utilisateurs qui ont une alerte sur ce planificateur, par notification et par e-mail. La page Planificateurs résume la santé de chacun : URL en échec, série d’échecs, taux de réussite récent et dernière erreur.
+
+## Tâches planifiées de l’assistant
+
+Un `AiSchedule` (titre, consigne, cron) est programmé dans la file `app` (`ai-schedule-{id}`, fuseau `SCHEDULER_TIMEZONE`) et reprogrammé au démarrage de l’API. À chaque échéance, ou avec « Lancer maintenant », l’API exécute la consigne avec les outils de l’assistant, au nom de son utilisateur et avec ses permissions actuelles, dans la conversation dédiée de la tâche (créée à la première exécution). Elle notifie ensuite l’utilisateur avec le début de la réponse, par e-mail aussi si demandé. Si l’utilisateur n’a plus accès à l’assistant, l’échec est noté et notifié. Gestion : `/api/ai/schedules`, la page Assistant, ou les outils `create_ai_schedule`, `list_ai_schedules` et `delete_ai_schedule`.

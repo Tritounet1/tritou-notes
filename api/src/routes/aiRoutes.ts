@@ -12,6 +12,7 @@ import {
   renameConversation,
   sendMessage,
 } from "../controllers/aiController";
+import { listAiSchedules, patchAiSchedule, postAiSchedule, removeAiSchedule, runAiScheduleRoute } from "../controllers/aiScheduleController";
 import { adminMiddleware } from "../middlewares/adminMiddleware";
 import { requirePermission } from "../middlewares/permissionsMiddleware";
 
@@ -36,6 +37,11 @@ router.get("/conversations/:id", canChat, getConversation);
 router.patch("/conversations/:id", canChat, renameConversation);
 router.delete("/conversations/:id", canChat, deleteConversation);
 router.post("/conversations/:id/messages", canChat, messageBody, sendMessage);
+router.get("/schedules", canChat, listAiSchedules);
+router.post("/schedules", canChat, postAiSchedule);
+router.patch("/schedules/:id", canChat, patchAiSchedule);
+router.delete("/schedules/:id", canChat, removeAiSchedule);
+router.post("/schedules/:id/run", canChat, runAiScheduleRoute);
 router.post("/images", requirePermission("useAiChatBot", "modifyDocument"), generateImage);
 
 export default router;
