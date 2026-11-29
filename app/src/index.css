@@ -337,3 +337,11 @@
 .doc-editor .ProseMirror-gapcursor:after{
   @apply border-indigo;
 }
+
+/* Block handle (drag to move, click for the block menu), left of the hovered block. */
+.block-handle {
+  @apply z-20 pr-1.5 transition-opacity;
+}
+.doc-editor .ProseMirror-hideselection *::selection {
+  background: transparent;
+}

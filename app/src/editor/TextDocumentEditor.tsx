@@ -10,6 +10,7 @@ import type { SubPage } from "../components/SubPageBlock";
 import { serializeDocumentImage, type DocumentImageBlock } from "../utils/documentImages";
 import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown";
 import { EditorBehaviors, insertBlocks } from "./behaviors";
+import { BlockHandle } from "./BlockHandle";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
 import { CodeFence, EmbedBlock, markdownExtensions } from "./markdownNodes";
 import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
@@ -271,6 +272,7 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
     return (
       <BlocksContext.Provider value={context}>
         {editable && <FormatBar editor={editor} />}
+        {editable && <BlockHandle editor={editor} />}
         <EditorContent editor={editor} />
 
         {dialog?.action === "planificateur" && (
