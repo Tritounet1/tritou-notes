@@ -8,6 +8,7 @@ import {
   updateDocument,
 } from "../controllers/documentController";
 import { requirePermission } from "../middlewares/permissionsMiddleware";
+import { getShortcuts, setFavorite } from "../controllers/shortcutController";
 
 import { getDocumentImage, uploadDocumentImage } from "../controllers/documentImageController";
 import { documentImageUpload } from "../middlewares/documentImageUpload";
@@ -17,6 +18,8 @@ router.get("/:id/images/:imageId", getDocumentImage);
 router.post("/:id/images", requirePermission("modifyDocument"), documentImageUpload, uploadDocumentImage);
 
 router.get("/", getDocuments);
+router.get("/shortcuts", getShortcuts);
+router.put("/:id/favorite", setFavorite);
 router.get("/:id", getDocumentById);
 router.get("/:id/schedulers/:schedulerId", getDocumentScheduler);
 router.post("/", requirePermission("createDocument"), createDocument);

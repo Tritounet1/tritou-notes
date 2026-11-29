@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { NotificationBell } from "./NotificationBell";
 import { ImportDialog } from "./ImportDialog";
+import { FavoritesSection } from "./FavoritesSection";
 import { useState } from "react";
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from "../utils/theme";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -142,6 +143,8 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         {navItem("/today", icons.today, "Aujourd’hui")}
         {hasPermission("useAiChatBot") && navItem("/assistant", icons.sparkle, "Assistant IA")}
       </div>
+
+      <FavoritesSection />
 
       <PageTree />
 

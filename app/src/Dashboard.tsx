@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "./api";
+import { useShortcuts } from "./hooks/useShortcuts";
+import { coverStyle } from "./utils/covers";
 import { useAuth } from "./hooks/useAuth";
 import { LivePanel } from "./components/LivePanel";
 import { docTypeStyles } from "./utils/docTypes";
@@ -23,6 +25,7 @@ export const Dashboard = () => {
   const navigate = useNavigate();
   const { user, hasPermission } = useAuth();
   const [documents, setDocuments] = useState<Document[]>([]);
+  const shortcuts = useShortcuts();
   const [folders, setFolders] = useState<{ id: number; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -88,12 +91,10 @@ export const Dashboard = () => {
       return a.title.localeCompare(b.title);
     });
 
-  const recentDocuments = [...documents]
-    .sort(
-      (a, b) =>
-        new Date(b.last_update).getTime() - new Date(a.last_update).getTime(),
-    )
-    .slice(0, 4);
+  // The pages this user opened last (the last modified ones until they opened any).
+  const recentDocuments = shortcuts?.recents.length
+    ? shortcuts.recents.slice(0, 4)
+    : [...documents].sort((a, b) => new Date(b.last_update).getTime() - new Date(a.last_update).getTime()).slice(0, 4);
 
   const now = new Date();
   const greeting = now.getHours() >= 18 || now.getHours() < 5 ? "Bonsoir" : "Bonjour";
@@ -244,14 +245,19 @@ export const Dashboard = () => {
                     to={`/document/${doc.id}`}
                     className="flex flex-col rounded-[14px] border border-line overflow-hidden bg-paper text-ink transition hover:border-line-strong hover:-translate-y-0.5"
                   >
-                    <span className={`h-[76px] ${docTypeStyles[doc.type].cover}`} />
+                    {(() => {
+                      const cover = coverStyle((doc as { cover?: string | null }).cover, docTypeStyles[doc.type].cover);
+                      return <span className={`relative h-[76px] ${cover.className}`} style={cover.style}>
+                        {(doc as { icon?: string | null }).icon && <span aria-hidden="true" className="absolute bottom-2 left-3 text-2xl leading-none">{(doc as { icon?: string | null }).icon}</span>}
+                      </span>;
+                    })()}
                     <span className="px-3.5 pt-3 pb-3.5 flex flex-col gap-1.5">
                       <span className="font-semibold text-sm truncate">
                         {doc.title || "Sans titre"}
                       </span>
                       <span className="text-xs text-muted">
                         {docTypeStyles[doc.type].label} ·{" "}
-                        <span className="font-mono">{formatDate(doc.last_update)}</span>
+                        <span className="font-mono">{formatDate((doc as { visited_at?: string }).visited_at ?? doc.last_update)}</span>
                       </span>
                     </span>
                   </Link>

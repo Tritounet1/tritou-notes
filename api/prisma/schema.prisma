@@ -30,6 +30,8 @@ model User {
   alerts            SchedulerAlert[]
   notifications     Notification[]
   aiSchedules       AiSchedule[]
+  favoritePages     DocumentFavorite[]
+  pageVisits        DocumentVisit[]
 }
 
 model Document {
@@ -56,6 +58,8 @@ model Document {
   conversations     Conversation[]
   images            DocumentImage[]
   todoReminders     TodoReminder[]
+  favorites         DocumentFavorite[]
+  visits            DocumentVisit[]
   // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
   // page that was trashed, restored with its sub-pages. Purged after 30 days.
   deleted_at        DateTime?
@@ -389,4 +393,30 @@ model TodoReminder {
   sent_at    DateTime @default(now())
 
   @@unique([documentId, todoId, due])
+}
+
+// Pages a user starred (shown at the top of the sidebar, in their order).
+model DocumentFavorite {
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId Int
+  position   Int      @default(0)
+  created_at DateTime @default(now())
+
+  @@id([userId, documentId])
+  @@index([documentId])
+}
+
+// When a user last opened a page ("Récemment ouverts").
+model DocumentVisit {
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId Int
+  visited_at DateTime @default(now())
+
+  @@id([userId, documentId])
+  @@index([userId, visited_at])
+  @@index([documentId])
 }

@@ -17,6 +17,7 @@ import { ExportMenu } from "./components/ExportMenu";
 import { CollabPresence } from "./components/CollabPresence";
 import { userColor } from "./editor/collab";
 import { useCollab } from "./hooks/useCollab";
+import { setFavorite } from "./hooks/useShortcuts";
 import { TextDocumentEditor } from "./editor/lazyEditor";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 
@@ -205,6 +206,20 @@ export const DocumentPage = () => {
                   <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 13h6M13 10l3 3-3 3" /></svg>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !document.favorite;
+                  setDocument((previous) => (previous ? { ...previous, favorite: next } : previous));
+                  if (!(await setFavorite(document.id, next))) setDocument((previous) => (previous ? { ...previous, favorite: !next } : previous));
+                }}
+                aria-pressed={Boolean(document.favorite)}
+                aria-label={document.favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+                title={document.favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+                className={`icon-btn h-[34px] w-[34px] rounded-[9px] ${document.favorite ? "text-coral" : "text-ink-2"}`}
+              >
+                <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill={document.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>
+              </button>
               <ExportMenu title={title} type={document.type} text={text} subPages={document.children ?? []} />
               <button type="button" onClick={handleOpenHistory} aria-label="Historique des versions" title="Historique des versions" className="icon-btn h-[34px] w-[34px] rounded-[9px] text-ink-2">
                 <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>

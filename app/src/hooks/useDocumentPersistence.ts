@@ -24,6 +24,8 @@ export interface Document {
   cover?: string | null;
   /** Pages that mention this one (GET only). */
   backlinks?: SubPage[];
+  /** Starred by the signed-in user. */
+  favorite?: boolean;
 }
 
 /**

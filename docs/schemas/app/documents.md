@@ -38,6 +38,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 `&`, `<` et `>` restent lisibles dans le Markdown enregistré sauf quand ils formeraient une entité ou une balise HTML. Le HTML brut n’est pas conservé (il était déjà ignoré à l’affichage).
 
+## Favoris et pages récentes
+
+L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
+
 ## Édition en temps réel
 
 Les pages texte s’éditent à plusieurs en direct pour qui a le droit de les modifier. Chacun voit les curseurs nommés des autres et leurs avatars dans la barre de la page (« En direct »). L’éditeur se connecte en WebSocket à `/api/collab/:id` (`app/src/editor/collab.ts`, `app/src/hooks/useCollab.ts`), avec les extensions TipTap Collaboration et CollaborationCaret sur un document Yjs. Côté serveur, `api/src/collab/collabServer.ts` tient une salle par page ouverte. Il vérifie la session (cookie), l’origine, le droit `modifyDocument` et le type de page.

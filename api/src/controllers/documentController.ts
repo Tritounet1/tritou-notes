@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from "express";
+import { recordVisit } from "./shortcutController";
 import { prisma } from "../config/prismaClient";
 import { ACTIVE, trashDocumentTree } from "../services/documentService";
 import { schedulerPreview } from "../services/schedulerService";
@@ -71,6 +72,8 @@ export const getDocumentById = async (
     }
     // Signed-out readers of a public page only see the public parts of its tree.
     const visible = (page: { public: boolean }) => Boolean(req.user) || page.public;
+    if (req.user) void recordVisit(req.user.id, id);
+    const favorite = req.user ? Boolean(await prisma.documentFavorite.findUnique({ where: { userId_documentId: { userId: req.user.id, documentId: id } } })) : false;
     const [ancestors, children, backlinks] = await Promise.all([
       ancestorsOf(document.parentId),
       prisma.document.findMany({
@@ -96,6 +99,7 @@ export const getDocumentById = async (
       ancestors: ancestors.filter(visible).map(({ id, title }) => ({ id, title })),
       children: children.filter(visible).map(({ id, title, type, icon }) => ({ id, title, type, icon })),
       backlinks: backlinks.filter(visible).map(({ id, title, type }) => ({ id, title, type })),
+      favorite,
     });
   } catch (error) {
     next(error);
