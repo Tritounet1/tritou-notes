@@ -13,6 +13,8 @@ export interface ScrapingScheduler {
   recentRuns: { status: "IN_QUEUE" | "STARTING" | "WORKING" | "FINISHED" | "ERROR"; at: string }[];
   /** Cron occurrences within ±24 h of the request (ISO). */
   timeline: string[];
+  /** Failing URLs, longest failure streak, success rate of recent runs, last errors. */
+  health?: { urls: number; failing: number; streak: number; successRate: number | null; errors: { url: string; at: string; error: string }[] };
 }
 
 export const STATUS_STYLE: Record<ScrapingScheduler["status"], { label: string; pill: string; tile: string }> = {

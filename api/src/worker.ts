@@ -162,7 +162,17 @@ const recordFailure = async (instance: InstanceRow, schedulerId: number | null, 
   }
 };
 
-const scrapeInstance = async (instanceId: number, schedulerId: number | null) => {
+/** Extra attempts for a scheduler URL that fails, and the wait before each one. */
+const RETRIES = Number(process.env.SCRAPE_RETRIES ?? 2);
+const RETRY_DELAY_MS = Number(process.env.SCRAPE_RETRY_DELAY_MS ?? 30_000);
+/** Failed runs in a row after which a URL is reported (once, when the count is reached). */
+const FAILURE_THRESHOLD = 3;
+
+/**
+ * Scrapes one URL. A failure is recorded (history, instance in ERROR, failure count) only on
+ * the `final` attempt: retries before it leave no trace.
+ */
+const scrapeInstance = async (instanceId: number, schedulerId: number | null, final = true) => {
   const instance = await prisma.instanceScrape.findFirst({ where: { id: instanceId } });
   // Deleted meanwhile: nothing to record.
   if (!instance) throw new Error(`Instance de scrape ${instanceId} introuvable.`);
@@ -190,12 +200,31 @@ const scrapeInstance = async (instanceId: number, schedulerId: number | null) =>
     await archiveResult(instance, schedulerId);
     await prisma.instanceScrape.update({
       where: { id: instanceId },
-      data: { status: "FINISHED", last_update: new Date(), response },
+      data: { status: "FINISHED", last_update: new Date(), response, consecutive_failures: 0 },
     });
     console.log("Finish scraping for instance: ", instance.id);
   } catch (error) {
-    await recordFailure(instance, schedulerId, error);
+    if (final) {
+      await recordFailure(instance, schedulerId, error);
+      if (schedulerId !== null) {
+        await prisma.instanceScrape.update({ where: { id: instance.id }, data: { consecutive_failures: { increment: 1 } } }).catch(() => {});
+      }
+    }
     throw error;
+  }
+};
+
+/** Scrapes a scheduler URL, trying again (RETRIES times, RETRY_DELAY_MS apart) when it fails. */
+const scrapeWithRetries = async (instanceId: number, schedulerId: number) => {
+  for (let attempt = 0; ; attempt++) {
+    const final = attempt >= RETRIES;
+    try {
+      return await scrapeInstance(instanceId, schedulerId, final);
+    } catch (error) {
+      if (final) throw error;
+      console.log(`Retrying instance ${instanceId} (${attempt + 1}/${RETRIES}): ${errorMessage(error)}`);
+      await sleep(RETRY_DELAY_MS);
+    }
   }
 };
 
@@ -215,7 +244,7 @@ const runScheduler = async (schedulerId: number) => {
     let failures = 0;
     for (const instance of instances) {
       // A failed URL is recorded on its instance; the others still run.
-      await scrapeInstance(instance.id, schedulerId).catch((error) => {
+      await scrapeWithRetries(instance.id, schedulerId).catch((error) => {
         failures += 1;
         console.log(`Error scraping instance ${instance.id}: `, errorMessage(error));
       });
@@ -231,8 +260,17 @@ const runScheduler = async (schedulerId: number) => {
         next_run_at: scheduler?.cron_expression ? nextCronRun(scheduler.cron_expression) : null,
       },
     });
+    // URLs that just reached FAILURE_THRESHOLD failed runs in a row are reported once.
+    const newlyFailing = await prisma.instanceScrape.findMany({
+      where: { scrapingSchedulerId: schedulerId, consecutive_failures: FAILURE_THRESHOLD },
+      select: { id: true, url: true, response: true },
+    });
     // Alerts and failure notifications are handled by the API (it holds the mail settings).
-    await appQueue.add("scheduler-run", { schedulerId, failures }).catch((error) => console.error("Could not queue the alerts:", errorMessage(error)));
+    await appQueue.add("scheduler-run", {
+      schedulerId,
+      failures,
+      newlyFailing: newlyFailing.map((instance) => ({ id: instance.id, url: instance.url, error: String((instance.response as { error?: unknown } | null)?.error ?? "") })),
+    }).catch((error) => console.error("Could not queue the alerts:", errorMessage(error)));
     console.log("Finish scheduled scraping for scheduler: ", schedulerId);
   } catch (error) {
     await prisma.scrapingScheduler

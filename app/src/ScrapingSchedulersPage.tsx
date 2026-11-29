@@ -20,6 +20,60 @@ const formatDelay = (ms: number) => {
 };
 
 /** Dark strip showing today's cron runs per scheduler, past filled, upcoming outlined. */
+/** Overview of the schedulers' health: active, failing, failing URLs, next run. */
+const HealthSummary = ({ schedulers }: { schedulers: ScrapingScheduler[] }) => {
+  const active = schedulers.filter((s) => s.status !== "DESACTIVATE");
+  const failing = schedulers.filter((s) => (s.health?.failing ?? 0) > 0 || s.status === "ERROR");
+  const failingUrls = schedulers.reduce((sum, s) => sum + (s.health?.failing ?? 0), 0);
+  const urls = schedulers.reduce((sum, s) => sum + (s.health?.urls ?? 0), 0);
+  const next = active.map((s) => s.next_run_at).filter(Boolean).sort()[0] ?? null;
+  const tiles = [
+    { label: "Actifs", value: `${active.length} / ${schedulers.length}` },
+    { label: "En erreur", value: String(failing.length), alert: failing.length > 0 },
+    { label: "URL en échec", value: `${failingUrls} / ${urls}`, alert: failingUrls > 0 },
+    { label: "Prochain passage", value: next ? formatRun(next) : "—" },
+  ];
+  return (
+    <section aria-label="Santé des planificateurs" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {tiles.map((tile) => (
+        <div key={tile.label} className="card flex flex-col gap-1 px-4 py-3">
+          <span className="eyebrow">{tile.label}</span>
+          <span className="flex items-center gap-1.5 font-display text-[22px] font-bold text-ink">
+            {tile.alert && (
+              <svg aria-label="Attention" role="img" className="h-4 w-4 shrink-0 text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+            )}
+            {tile.value}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+};
+
+/** Health line of a scheduler card: failing URLs (with the last error) or success rate. */
+const HealthLine = ({ scheduler }: { scheduler: ScrapingScheduler }) => {
+  const health = scheduler.health;
+  if (!health || health.urls === 0) return <span className="text-xs text-muted">Aucune URL suivie</span>;
+  if (health.failing === 0) {
+    return (
+      <span className="flex items-center gap-1 text-xs text-ink-2">
+        <svg aria-hidden="true" className="h-3.5 w-3.5 text-neon-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>
+        {health.urls} URL en ordre{health.successRate !== null ? ` · ${health.successRate} % de réussite récente` : ""}
+      </span>
+    );
+  }
+  const error = health.errors[0];
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5 text-xs">
+      <span className="flex items-center gap-1 font-medium text-danger-ink">
+        <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+        {health.failing} URL en échec sur {health.urls}{health.streak > 1 ? ` · ${health.streak} exécutions de suite` : ""}
+      </span>
+      {error && <span className="truncate text-muted" title={`${error.url} : ${error.error}`}>{error.error}</span>}
+    </span>
+  );
+};
+
 const TodayTimeline = ({ schedulers }: { schedulers: ScrapingScheduler[] }) => {
   // Frozen at mount: the page is a snapshot, like the rest of the list.
   const [now] = useState(() => Date.now());
@@ -208,6 +262,7 @@ export const ScrapingSchedulersPage = () => {
         </p>
       ) : (
         <>
+        <HealthSummary schedulers={schedulers} />
         <TodayTimeline schedulers={schedulers} />
         <div className="flex flex-col gap-2.5">
           {schedulers.map((scheduler) => {
@@ -235,6 +290,7 @@ export const ScrapingSchedulersPage = () => {
                   {scheduler.description && (
                     <span className="text-[13px] text-muted truncate">{scheduler.description}</span>
                   )}
+                  <HealthLine scheduler={scheduler} />
                 </div>
                 <div className="flex-[1_1_180px] flex flex-col gap-1">
                   {scheduler.cron_expression ? (

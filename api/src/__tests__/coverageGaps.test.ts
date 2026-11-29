@@ -143,10 +143,21 @@ describe("scheduler list", () => {
   it("adds recent runs and the timeline to each scheduler", async () => {
     const at = new Date("2026-01-01T10:00:00Z");
     db.scrapingScheduler.findMany.mockResolvedValue([
-      { id: 1, title: "S", cron_expression: null, InstanceScrapes: [{ status: "FINISHED", last_update: at }], instanceScrapeHistories: [] },
+      {
+        id: 1, title: "S", cron_expression: null, instanceScrapeHistories: [],
+        InstanceScrapes: [
+          { url: "https://a.example/", status: "FINISHED", last_update: at, response: {}, consecutive_failures: 0 },
+          { url: "https://b.example/", status: "ERROR", last_update: at, response: { error: "Timeout" }, consecutive_failures: 4 },
+        ],
+      },
     ]);
     const { json } = await call(schedulers.getScrapingScheduler);
-    expect(json).toHaveBeenCalledWith([{ id: 1, title: "S", cron_expression: null, recentRuns: [{ status: "FINISHED", at }], timeline: [] }]);
+    expect(json).toHaveBeenCalledWith([{
+      id: 1, title: "S", cron_expression: null,
+      recentRuns: [{ status: "ERROR", at }, { status: "FINISHED", at }],
+      timeline: [],
+      health: { urls: 2, failing: 1, streak: 4, successRate: 50, errors: [{ url: "https://b.example/", at, error: "Timeout" }] },
+    }]);
   });
 });
 

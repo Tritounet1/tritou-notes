@@ -1,7 +1,9 @@
 import { Worker, type Job } from "bullmq";
 import IORedis from "ioredis";
 import config from "../config/config";
+import { prisma } from "../config/prismaClient";
 import { evaluateAlerts } from "../services/alertService";
+import { notify } from "../services/notificationService";
 
 // Jobs run by the API process (queue "app", see config/queue.ts). Handlers are registered by
 // name; each feature adds its own.
@@ -11,9 +13,34 @@ export type AppJobHandler = (job: Job) => Promise<unknown>;
 export const appJobHandlers: Record<string, AppJobHandler> = {
   /** Sent by the scraping worker when a scheduler run ends. */
   "scheduler-run": async (job) => {
-    const { schedulerId } = job.data as { schedulerId: number };
-    return { alerts: await evaluateAlerts(schedulerId) };
+    const { schedulerId, newlyFailing = [] } = job.data as { schedulerId: number; newlyFailing?: FailingUrl[] };
+    const alerts = await evaluateAlerts(schedulerId);
+    if (newlyFailing.length) await notifyFailures(schedulerId, newlyFailing);
+    return { alerts, failing: newlyFailing.length };
   },
+};
+
+interface FailingUrl {
+  id: number;
+  url: string;
+  error: string;
+}
+
+/**
+ * URLs of a scheduler that failed several runs in a row (retries included): administrators
+ * and the users watching the scheduler with an alert are told, in the app and by email.
+ */
+export const notifyFailures = async (schedulerId: number, failing: FailingUrl[]) => {
+  const scheduler = await prisma.scrapingScheduler.findUnique({ where: { id: schedulerId }, select: { title: true } });
+  if (!scheduler) return;
+  const [admins, watchers] = await Promise.all([
+    prisma.user.findMany({ where: { role: "ADMIN" }, select: { id: true } }),
+    prisma.schedulerAlert.findMany({ where: { schedulerId, active: true }, select: { userId: true }, distinct: ["userId"] }),
+  ]);
+  const recipients = new Set([...admins.map((user) => user.id), ...watchers.map((alert) => alert.userId)]);
+  const title = `« ${scheduler.title} » : ${failing.length} URL ${failing.length > 1 ? "échouent" : "échoue"} depuis 3 exécutions`;
+  const body = failing.map(({ url, error }) => `${url}${error ? ` : ${error}` : ""}`).join("\n");
+  for (const userId of recipients) await notify(userId, { title, body, link: `/scraping-scheduler/${schedulerId}`, email: true });
 };
 
 export const startAppWorker = () => {

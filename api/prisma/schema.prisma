@@ -152,6 +152,8 @@ model InstanceScrape {
   instanceScrapeHistories InstanceScrapeHistory[]
   scraper                 Scraper?                @relation(fields: [scraperId], references: [id])
   scraperId               Int?
+  /// Runs in a row this URL failed (after retries); reset by a success.
+  consecutive_failures    Int                     @default(0)
 
   @@index([scrapingSchedulerId])
   @@index([scraperId])

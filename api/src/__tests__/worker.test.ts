@@ -4,6 +4,7 @@ vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helper
 const mocks = vi.hoisted(() => {
   process.env.SCRAPER_SETTLE_MS = "0";
   process.env.SCRAPE_DEADLINE_MS = "1000";
+  process.env.SCRAPE_RETRY_DELAY_MS = "0";
   process.env.WORKER_HEARTBEAT_FILE = `${process.env.TMPDIR ?? "/tmp"}/tritou-worker-heartbeat-test`;
   return { process: undefined as undefined | ((job: { name: string; data: { id?: number; schedulerId?: number } }) => Promise<void>), run: vi.fn(), launch: vi.fn(), close: vi.fn(), kill: vi.fn(), guard: vi.fn(), runCode: vi.fn(), appAdd: vi.fn().mockResolvedValue(undefined), html: "<h1>Price</h1>", page: { setUserAgent: vi.fn(), setViewport: vi.fn(), setExtraHTTPHeaders: vi.fn(), setJavaScriptEnabled: vi.fn(), goto: vi.fn() } };
 });
@@ -52,7 +53,7 @@ describe("scraping worker", () => {
     await run({ id: 12 });
     expect(db.scraper.findFirst).toHaveBeenCalledWith({ where: { base_url: { has: "https://example.com" }, status: "ACTIVE" }, orderBy: { id: "asc" } });
     expect(db.instanceScrape.update).toHaveBeenCalledWith({ where: { id: 12 }, data: { status: "WORKING", last_update: expect.any(Date) } });
-    expect(db.instanceScrape.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: { status: "FINISHED", last_update: expect.any(Date), response: { url: instance.url, title: "Price" } } });
+    expect(db.instanceScrape.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: { status: "FINISHED", last_update: expect.any(Date), response: { url: instance.url, title: "Price" }, consecutive_failures: 0 } });
     expect(mocks.close).toHaveBeenCalledOnce();
     expect(db.instanceScrapeHistory.create).not.toHaveBeenCalled();
     // Requests are filtered before navigating, and the code runs through the sandbox.
@@ -139,7 +140,7 @@ describe("scraping worker", () => {
   });
   it("runs a scheduler, preserves previous results, and sets the next run", async () => {
     db.scrapingScheduler.updateMany.mockResolvedValue({ count: 1 });
-    db.instanceScrape.findMany.mockResolvedValue([instance]);
+    db.instanceScrape.findMany.mockResolvedValueOnce([instance]).mockResolvedValueOnce([]);
     db.instanceScrape.findFirst.mockResolvedValue({ ...instance, response: { title: "Old" } });
     await run({ schedulerId: 3 });
     expect(db.scrapingScheduler.updateMany).toHaveBeenCalledWith({ where: { id: 3, status: { not: "DESACTIVATE" } }, data: { status: "RUNNING", last_run_at: expect.any(Date) } });
@@ -147,7 +148,7 @@ describe("scraping worker", () => {
     // Conditional: a scheduler deactivated during the run is left deactivated.
     expect(db.scrapingScheduler.updateMany).toHaveBeenLastCalledWith({ where: { id: 3, status: "RUNNING" }, data: { status: "ACTIVATE", update_at: expect.any(Date), next_run_at: expect.any(Date) } });
     // The API evaluates the alerts of the run (it holds the mail settings).
-    expect(mocks.appAdd).toHaveBeenCalledWith("scheduler-run", { schedulerId: 3, failures: 0 });
+    expect(mocks.appAdd).toHaveBeenCalledWith("scheduler-run", { schedulerId: 3, failures: 0, newlyFailing: [] });
   });
   it("skips the run of a scheduler deactivated before its job fired", async () => {
     db.scrapingScheduler.updateMany.mockResolvedValue({ count: 0 });
@@ -155,9 +156,26 @@ describe("scraping worker", () => {
     expect(db.instanceScrape.findMany).not.toHaveBeenCalled();
     expect(db.scrapingScheduler.updateMany).toHaveBeenCalledOnce();
   });
+  it("tries a failing URL again before recording a failure", async () => {
+    db.instanceScrape.findMany.mockResolvedValue([instance]);
+    db.scraper.findFirst.mockResolvedValueOnce(null);
+    await run({ schedulerId: 3 });
+    expect(db.instanceScrapeHistory.create).not.toHaveBeenCalledWith({ data: expect.objectContaining({ status: "ERROR" }) });
+    expect(db.instanceScrape.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: expect.objectContaining({ status: "FINISHED", consecutive_failures: 0 }) });
+  });
+  it("reports URLs that just reached three failed runs in a row", async () => {
+    db.instanceScrape.findMany.mockResolvedValueOnce([instance]).mockResolvedValueOnce([{ id: 12, url: instance.url, response: { error: "Aucun scraper actif ne couvre ce site." } }]);
+    db.scraper.findFirst.mockResolvedValue(null);
+    await run({ schedulerId: 3 });
+    expect(db.instanceScrape.update).toHaveBeenCalledWith({ where: { id: 12 }, data: { consecutive_failures: { increment: 1 } } });
+    expect(db.instanceScrapeHistory.create).toHaveBeenCalledTimes(1);
+    expect(db.instanceScrape.findMany).toHaveBeenLastCalledWith({ where: { scrapingSchedulerId: 3, consecutive_failures: 3 }, select: { id: true, url: true, response: true } });
+    expect(mocks.appAdd).toHaveBeenCalledWith("scheduler-run", { schedulerId: 3, failures: 1, newlyFailing: [{ id: 12, url: instance.url, error: "Aucun scraper actif ne couvre ce site." }] });
+  });
   it("continues with other instances when one scrape fails", async () => {
     db.instanceScrape.findMany.mockResolvedValue([instance, { ...instance, id: 13 }]);
-    db.scraper.findFirst.mockResolvedValueOnce(null);
+    // Every attempt (first one and retries) fails for the first URL.
+    db.scraper.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await run({ schedulerId: 3 });
     expect(db.instanceScrapeHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ status: "ERROR", scrapingSchedulerId: 3 }) });
     expect(db.instanceScrape.update).toHaveBeenCalledWith({ where: { id: 13 }, data: expect.objectContaining({ status: "FINISHED" }) });

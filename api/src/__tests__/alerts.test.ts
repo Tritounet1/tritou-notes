@@ -117,3 +117,17 @@ describe("alert tools", () => {
     expect(await runTool("create_alert", JSON.stringify({ schedulerId: 3, field: "price", operator: "BELOW" }), ctx())).toMatchObject({ ok: false, summary: expect.stringContaining("valeur") });
   });
 });
+
+describe("repeated failures", () => {
+  it("notifies administrators and alert owners once each, by email too", async () => {
+    const { notifyFailures } = await import("../jobs/appWorker");
+    db.scrapingScheduler.findUnique.mockResolvedValue({ title: "Veille" });
+    db.user.findMany.mockResolvedValue([{ id: 1 }, { id: 7 }]);
+    db.schedulerAlert.findMany.mockResolvedValue([{ userId: 7 }, { userId: 9 }]);
+    db.user.findUnique.mockResolvedValue({ email: "x@example.com" });
+    await notifyFailures(3, [{ id: 12, url: "https://a.example/", error: "Timeout" }]);
+    expect(db.notification.create.mock.calls.map(([args]) => args.data.userId)).toEqual([1, 7, 9]);
+    expect(db.notification.create).toHaveBeenCalledWith({ data: { userId: 1, title: "« Veille » : 1 URL échoue depuis 3 exécutions", body: "https://a.example/ : Timeout", link: "/scraping-scheduler/3" } });
+    expect(mail.send).toHaveBeenCalledTimes(3);
+  });
+});
