@@ -6,6 +6,7 @@ import { runAiSchedule } from "../services/aiScheduleService";
 import { evaluateAlerts } from "../services/alertService";
 import { notify } from "../services/notificationService";
 import { sendDueReminders } from "../services/todoService";
+import { indexPage, syncIndex } from "../services/semanticService";
 
 // Jobs run by the API process (queue "app", see config/queue.ts). Handlers are registered by
 // name; each feature adds its own.
@@ -22,6 +23,10 @@ export const appJobHandlers: Record<string, AppJobHandler> = {
   },
   /** Every 5 minutes: to-do reminders that are due. */
   "todo-reminders": async () => ({ sent: await sendDueReminders() }),
+  /** A page changed: its passages are embedded again (semantic search). */
+  "embed-page": async (job) => ({ embedded: await indexPage(Number((job.data as { documentId?: unknown }).documentId)) }),
+  /** Every 30 minutes and on demand: pages not indexed yet or changed since. */
+  "embed-sync": async () => ({ embedded: await syncIndex() }),
   /** A scheduled assistant run (cron of an AiSchedule, or "run now"). */
   "ai-schedule": async (job) => ({ result: await runAiSchedule((job.data as { aiScheduleId: number }).aiScheduleId) }),
 };

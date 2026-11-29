@@ -11,6 +11,7 @@ vi.mock("../jobs/appWorker", () => ({ startAppWorker: () => undefined }));
 vi.mock("../collab/collabServer", () => ({ attachCollab: () => undefined }));
 vi.mock("../services/aiScheduleService", () => ({ resyncAiSchedules: async () => 0 }));
 vi.mock("../services/todoService", () => ({ scheduleTodoReminders: async () => undefined }));
+vi.mock("../services/semanticService", () => ({ startSemanticIndexing: () => undefined }));
 vi.mock("dotenv", () => ({ default: { config: mocks.dotenv } }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });

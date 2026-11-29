@@ -1,5 +1,6 @@
 import { prisma } from "../config/prismaClient";
 import { agenda } from "../services/todoService";
+import { semanticSearch } from "../services/semanticService";
 import { COVER_PRESETS, reviseDocument } from "../utils/documentRevision";
 import { todayIn } from "../utils/todos";
 import { count, label, positiveInt, requirePermission, ToolError, type Tool } from "./toolKit";
@@ -19,6 +20,23 @@ const asToolError = (error: unknown): never => {
 };
 
 export const pageExtraTools: Record<string, Tool> = {
+  semantic_search: {
+    definition: {
+      name: "semantic_search",
+      description:
+        "Cherche dans toutes les pages par le SENS (embeddings), pas par mots exacts : pour répondre à une question sur l’espace (« qu’avons-nous décidé pour… »), trouver des notes sur un sujet formulé autrement. " +
+        "Renvoie les pages les plus proches avec leur passage le plus pertinent ; lis-les avec read_page si besoin. Si la recherche sémantique n’est pas activée, utilise search_pages.",
+      parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", description: "8 par défaut, 15 au plus" } }, required: ["query"] },
+    },
+    run: async ({ query, limit }) => {
+      const text = typeof query === "string" ? query.trim() : "";
+      if (!text) throw new ToolError("`query` est requis.");
+      const hits = await semanticSearch(text, Math.min(15, Math.max(1, typeof limit === "number" ? Math.trunc(limit) : 8)));
+      if (hits === null) throw new ToolError("La recherche sémantique n’est pas activée (Paramètres › Intelligence artificielle) : utilise search_pages.");
+      return { output: hits, summary: `Recherche par le sens « ${text.slice(0, 60)} » : ${count(hits.length, "page")}` };
+    },
+  },
+
   list_agenda: {
     definition: {
       name: "list_agenda",

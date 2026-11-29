@@ -64,6 +64,7 @@ model Document {
   images            DocumentImage[]
   todoReminders     TodoReminder[]
   favorites         DocumentFavorite[]
+  chunks            PageChunk[]
   visits            DocumentVisit[]
   comments          Comment[]
   // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
@@ -288,6 +289,8 @@ model Settings {
   openrouterApiKey String?
   aiTextModel      String?
   aiImageModel     String?
+  /// Embedding model for semantic search (null: semantic search off).
+  aiEmbeddingModel String?
   /// Default monthly AI token budget per user (null: unlimited).
   aiMonthlyTokens  Int?
   smtpUser        String?
@@ -506,4 +509,20 @@ model AiUsageMonth {
   alerted    Int    @default(0)
 
   @@id([userId, month])
+}
+
+// Passages of pages with their embedding, for semantic search ("what does the workspace say
+// about…"). Re-embedded when the passage text changes.
+model PageChunk {
+  id         Int      @id @default(autoincrement())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId Int
+  position   Int
+  text       String
+  /// SHA-1 of the text and model: unchanged passages are not embedded again.
+  hash       String
+  embedding  Float[]
+  created_at DateTime @default(now())
+
+  @@index([documentId])
 }

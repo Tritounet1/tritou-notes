@@ -16,7 +16,7 @@ export const READ_ONLY_TOOLS = new Set([
   "list_folders", "list_users", "list_pages", "search_pages", "read_page",
   "list_scrapers", "read_scraper", "list_schedulers", "read_scheduler",
   "list_instances", "read_instance", "wait_for_instance", "list_trash", "list_alerts", "list_ai_schedules",
-  "list_agenda", "list_versions", "list_notifications", "scheduler_changes",
+  "list_agenda", "list_versions", "list_notifications", "scheduler_changes", "semantic_search",
 ]);
 
 export interface McpIdentity {

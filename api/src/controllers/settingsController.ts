@@ -49,7 +49,7 @@ export const updateSettings = async (
 ) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { openrouterApiKey, aiTextModel, aiImageModel, aiMonthlyTokens, smtpUser, smtpPassword, smtpHost, smtpPort } =
+    const { openrouterApiKey, aiTextModel, aiImageModel, aiEmbeddingModel, aiMonthlyTokens, smtpUser, smtpPassword, smtpHost, smtpPort } =
       req.body;
 
     const data: Record<string, string | number | null | undefined> = {};
@@ -57,6 +57,7 @@ export const updateSettings = async (
     if (openrouterApiKey !== undefined) data.openrouterApiKey = openrouterApiKey ? encrypt(openrouterApiKey) : null;
     if (aiTextModel !== undefined) data.aiTextModel = aiTextModel || null;
     if (aiImageModel !== undefined) data.aiImageModel = aiImageModel || null;
+    if (aiEmbeddingModel !== undefined) data.aiEmbeddingModel = typeof aiEmbeddingModel === "string" && /^[\w.\-/:]{1,120}$/.test(aiEmbeddingModel) ? aiEmbeddingModel : null;
     // Default monthly AI budget per user, in tokens (empty: unlimited).
     if (aiMonthlyTokens !== undefined) data.aiMonthlyTokens = aiMonthlyTokens === null || aiMonthlyTokens === "" ? null : Math.max(0, Math.trunc(Number(aiMonthlyTokens))) || null;
     if (smtpUser !== undefined) data.smtpUser = smtpUser ? encrypt(smtpUser) : null;

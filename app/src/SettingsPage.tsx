@@ -7,6 +7,7 @@ import { AiSettings } from "./components/AiSettings";
 import { McpSettings } from "./components/McpSettings";
 import { NotificationSettings } from "./components/NotificationSettings";
 import { AiBudgets } from "./components/AiBudgets";
+import { SemanticSettings } from "./components/SemanticSettings";
 
 const EyeIcon = ({ open }: { open: boolean }) => (
   <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
@@ -363,6 +364,7 @@ export const SettingsPage = () => {
             <>
               <AiSettings settingsId={settingsId} keySet={ai.keySet} textModel={ai.textModel} imageModel={ai.imageModel} onFeedback={showFeedback} />
               <AiBudgets settingsId={settingsId} defaultLimit={ai.monthlyTokens} onFeedback={showFeedback} />
+              <SemanticSettings settingsId={settingsId} onFeedback={showFeedback} />
             </>
           )}
 

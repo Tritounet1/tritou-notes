@@ -60,6 +60,20 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
   const listRef = useRef<HTMLDivElement>(null);
   // Matches inside pages (text, tasks, cells), fetched as you type.
   const [contentHits, setContentHits] = useState<{ query: string; hits: { id: number; title: string; type: keyof typeof docTypeStyles; excerpt: string | null; match: [number, number] | null; inTitle: boolean }[] }>({ query: "", hits: [] });
+  // Pages close in meaning (semantic search, when enabled), for questions.
+  const [meaningHits, setMeaningHits] = useState<{ query: string; hits: { id: number; title: string; type: keyof typeof docTypeStyles; passage: string }[] }>({ query: "", hits: [] });
+  useEffect(() => {
+    const needle = query.trim();
+    if (needle.split(/\s+/).length < 3) return;
+    const timer = setTimeout(() => {
+      apiFetch(`/api/documents/semantic?q=${encodeURIComponent(needle)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((hits) => setMeaningHits({ query: needle, hits: Array.isArray(hits) ? hits : [] }))
+        .catch(() => undefined);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   useEffect(() => {
     const needle = query.trim();
     if (needle.length < 2) return;
@@ -114,6 +128,22 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
             label: hit.title || "Sans titre",
             dot: (docTypeStyles[hit.type] ?? docTypeStyles.TEXT).dot,
             excerpt: { text: hit.excerpt!, match: hit.match },
+            run: go(`/document/${hit.id}`),
+          }))
+      : [];
+
+  const shownPages = new Set([...shownDocs, ...contentItems.map((item) => item.id.replace("content-", "doc-"))]);
+  const meaningItems: Item[] =
+    q && meaningHits.query === query.trim()
+      ? meaningHits.hits
+          .filter((hit) => !shownPages.has(`doc-${hit.id}`))
+          .slice(0, 4)
+          .map((hit) => ({
+            id: `meaning-${hit.id}`,
+            group: "Par le sens",
+            label: hit.title || "Sans titre",
+            dot: (docTypeStyles[hit.type] ?? docTypeStyles.TEXT).dot,
+            excerpt: { text: hit.passage, match: null },
             run: go(`/document/${hit.id}`),
           }))
       : [];
@@ -177,7 +207,7 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         }]
       : [];
 
-  const items = [...docItems, ...contentItems, ...scrapingItems, ...pageItems, ...dailyItems, ...actionItems];
+  const items = [...docItems, ...contentItems, ...meaningItems, ...scrapingItems, ...pageItems, ...dailyItems, ...actionItems];
   const current = Math.min(active, Math.max(items.length - 1, 0));
 
   useEffect(() => {

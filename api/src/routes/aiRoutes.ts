@@ -1,6 +1,8 @@
 import express, { Router } from "express";
 import {
   undoAiTurn,
+  getSemanticStatus,
+  reindexSemantic,
   getBudget,
   listBudgets,
   setUserBudget,
@@ -45,6 +47,8 @@ router.post("/conversations/:id/messages", canChat, messageBody, sendMessage);
 router.post("/turns/:id/undo", canChat, undoAiTurn);
 router.post("/transform", canChat, transformSelection);
 router.get("/budget", getBudget);
+router.get("/semantic", adminMiddleware(), getSemanticStatus);
+router.post("/semantic/reindex", adminMiddleware(), reindexSemantic);
 router.get("/budgets", adminMiddleware(), listBudgets);
 router.put("/budgets/:id", adminMiddleware(), setUserBudget);
 router.get("/schedules", canChat, listAiSchedules);

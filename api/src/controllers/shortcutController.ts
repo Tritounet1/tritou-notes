@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { notFound } from "../utils/httpError";
 import { searchPages } from "../services/searchService";
+import { semanticSearch } from "../services/semanticService";
 
 // The signed-in user's starred pages and recently opened pages.
 
@@ -36,6 +37,16 @@ export const getShortcuts = async (req: Request, res: Response, next: NextFuncti
 export const searchDocuments = async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.json(await searchPages(String(req.query.q ?? "").slice(0, 200)));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Pages closest in meaning to ?q= (null when semantic search is off). */
+export const semanticDocuments = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const query = String(req.query.q ?? "").trim();
+    res.json(query.length < 3 ? [] : await semanticSearch(query, 6));
   } catch (error) {
     next(error);
   }

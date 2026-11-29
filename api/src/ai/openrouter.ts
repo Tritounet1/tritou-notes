@@ -259,3 +259,27 @@ export const generateImage = async (config: AiConfig, prompt: string): Promise<B
   if (dataUrl) return Buffer.from(dataUrl[1], "base64");
   throw aiError("Le modèle d’image n’a renvoyé aucune image");
 };
+
+// ---- Embeddings (semantic search) ----
+
+/** Embeddings of `texts` (in order) with `model`. */
+export const embedTexts = async (apiKey: string, model: string, texts: string[]): Promise<number[][]> => {
+  const response = await fetch(`${BASE_URL}/embeddings`, {
+    method: "POST",
+    signal: AbortSignal.timeout(60_000),
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "Tritou Notes" },
+    body: JSON.stringify({ model, input: texts }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw aiError(`OpenRouter : ${body?.error?.message ?? `OpenRouter a répondu ${response.status}`}`, 502);
+  const data: { embedding: number[]; index: number }[] = Array.isArray(body?.data) ? body.data : [];
+  if (data.length !== texts.length) throw aiError("OpenRouter : réponse d’embeddings incomplète.", 502);
+  return [...data].sort((a, b) => a.index - b.index).map((item) => item.embedding);
+};
+
+/** Embedding models offered by OpenRouter (id and name). */
+export const listEmbeddingModels = async (): Promise<{ id: string; name: string }[]> => {
+  const response = await fetch(`${BASE_URL}/embeddings/models`, { signal: AbortSignal.timeout(15_000) });
+  const body = await response.json().catch(() => null);
+  return Array.isArray(body?.data) ? body.data.map((model: { id: string; name?: string }) => ({ id: model.id, name: model.name ?? model.id })) : [];
+};

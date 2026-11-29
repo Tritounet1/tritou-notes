@@ -4,7 +4,9 @@ import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } fro
 import { recordTurn, turnsOf, undoTurn } from "../services/aiUndoService";
 import { isTransform, transformText } from "../ai/transform";
 import { assertBudget, budgetOf, recordUsage } from "../services/aiBudgetService";
-import type { Usage } from "../ai/openrouter";
+import { listEmbeddingModels, type Usage } from "../ai/openrouter";
+import { embeddingConfig, indexStatus } from "../services/semanticService";
+import { appQueue } from "../config/queue";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -295,6 +297,27 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     next(error);
   } finally {
     if (locked !== undefined) busyConversations.delete(locked);
+  }
+};
+
+/** Semantic search status (embedding model, pages indexed) and the available models. */
+export const getSemanticStatus = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [status, models] = await Promise.all([indexStatus(), listEmbeddingModels().catch(() => [])]);
+    res.json({ ...status, models });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Indexes now what is not indexed yet (after choosing a model). */
+export const reindexSemantic = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!(await embeddingConfig())) throw httpError("Choisissez d’abord un modèle d’embeddings.");
+    await appQueue.add("embed-sync", {}, { removeOnComplete: true, removeOnFail: true });
+    res.status(202).json({ ok: true });
+  } catch (error) {
+    next(error);
   }
 };
 
