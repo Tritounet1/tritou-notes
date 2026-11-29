@@ -12,12 +12,13 @@ import { parseWebLink } from "../utils/webLinks";
 // (the assistant, the MCP server, search and history all read it); the editor only changes
 // how they are edited. Special blocks keep their exact source line.
 
-type EmbedKind = "scheduler" | "page" | "link" | "image" | "file";
+type EmbedKind = "scheduler" | "page" | "link" | "image" | "file" | "toc";
 
-const EMBED_LINE = /^(::(scheduler|page)\[\d+\]::|::(link|image|file)\[[^\r\n]*?\]::)[ \t]*(?:\r?\n|$)/;
+const EMBED_LINE = /^(::(scheduler|page)\[\d+\]::|::toc\[\]::|::(link|image|file)\[[^\r\n]*?\]::)[ \t]*(?:\r?\n|$)/;
 
 /** The kind of a special block line, or null when the line is not a valid block. */
 export const embedKind = (source: string): EmbedKind | null => {
+  if (source === "::toc[]::") return "toc";
   const match = source.match(/^::(scheduler|page|link|image|file)\[/);
   if (!match) return null;
   const kind = match[1] as EmbedKind;
@@ -49,7 +50,7 @@ export const EmbedBlock = Node.create({
     level: "block",
     // Only at the start of a line: a block never interrupts a paragraph in the middle of a line.
     start: (src: string) => {
-      const match = /(?:^|\n)::(?:scheduler|page|link|image|file)\[/.exec(src);
+      const match = /(?:^|\n)::(?:scheduler|page|link|image|file|toc)\[/.exec(src);
       return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
     },
     tokenize: (src: string) => {

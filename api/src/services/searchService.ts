@@ -25,7 +25,7 @@ export const searchableText = (type: string, text: string) => {
   }
   // Markdown: special blocks and link targets are not content.
   return text
-    .replace(/^::(scheduler|page|link|image|file)\[.*\]::\s*$/gm, "")
+    .replace(/^::(scheduler|page|link|image|file|toc)\[.*\]::\s*$/gm, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[#>*_`~|]+/g, " ");
 };

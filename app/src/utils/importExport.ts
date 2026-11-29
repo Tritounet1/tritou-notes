@@ -13,6 +13,11 @@ export const exportMarkdown = (title: string, text: string, pageTitles: Map<numb
   const body = text
     .split("\n")
     .map((line) => {
+      // The table of contents becomes a list of links to the headings (GitHub anchors).
+      if (line.trim() === "::toc[]::") {
+        const headings = [...text.matchAll(/^(#{1,3})\s+(.+?)\s*$/gm)];
+        return headings.map(([, hashes, title]) => `${"  ".repeat(hashes.length - 1)}- [${title}](#${title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s+/g, "-")})`).join("\n");
+      }
       const page = line.match(/^::page\[(\d+)\]::\s*$/);
       if (page) return `[${pageTitles.get(Number(page[1])) ?? "Sous-page"}](${origin}/document/${page[1]})`;
       const scheduler = line.match(/^::scheduler\[(\d+)\]::\s*$/);

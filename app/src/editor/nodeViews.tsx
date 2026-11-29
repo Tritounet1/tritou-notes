@@ -2,6 +2,7 @@ import { NodeViewContent, NodeViewWrapper, type Editor, type NodeViewProps } fro
 import { lazy, Suspense, useContext } from "react";
 import { ImageBlock } from "../components/ImageBlock";
 import { FileBlock } from "../components/FileBlock";
+import { TocBlock } from "../components/TocBlock";
 import { parseDocumentFile } from "../utils/documentFiles";
 import { SchedulerBlock } from "../components/SchedulerBlock";
 import { SubPageBlock } from "../components/SubPageBlock";
@@ -69,6 +70,8 @@ export const EmbedBlockView = ({ node, editor, updateAttributes, deleteNode, sel
         onExtract={context.onExtract ? (mode) => context.onExtract!({ kind: "image", id: data.id }, mode, getPos()! + node.nodeSize) : undefined}
       />
     );
+  } else if (kind === "toc") {
+    content = <TocBlock editor={editor} onDelete={onDelete} />;
   } else if (kind === "file") {
     const data = parseDocumentFile(source)!;
     content = (

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { HistoryDialog } from "./components/HistoryDialog";
@@ -15,6 +15,8 @@ import { docTypeStyles } from "./utils/docTypes";
 import { coverStyle } from "./utils/covers";
 import { CoverPicker, IconPicker } from "./components/PageAppearance";
 import { DocumentToolbar } from "./components/document/DocumentToolbar";
+import { OutlineList } from "./components/PageOutline";
+import { useHeadings } from "./hooks/useHeadings";
 import { usePageComments } from "./hooks/usePageComments";
 import { TemplatePicker } from "./components/TemplatePicker";
 import { CommentsPanel } from "./components/CommentsPanel";
@@ -63,6 +65,8 @@ export const DocumentPage = () => {
     setCollabActive(collabLive);
   }, [collabLive, setCollabActive]);
   const editorRef = useRef<TextDocumentEditorHandle>(null);
+  const editorRoot = useCallback(() => window.document.querySelector<HTMLElement>(".print-area .doc-editor"), []);
+  const headings = useHeadings(editorRoot, document?.type === "TEXT", `${loadedVersion}-${collab.mode}`);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showAiChat, setShowAiChat] = useState(false);
@@ -230,7 +234,16 @@ export const DocumentPage = () => {
           );
         })()}
 
-        <div className="mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
+        <div className="relative mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
+          {/* Outline of the page in the right margin (wide screens, three titles or more). */}
+          {document.type === "TEXT" && !showComments && !showAiChat && headings.length >= 3 && (
+            <aside aria-label="Sommaire de la page" className="absolute top-0 left-full hidden h-full w-52 2xl:block">
+              <div className="sticky top-8 max-h-[calc(100vh-80px)] overflow-y-auto">
+                <span className="eyebrow px-2">Sur cette page</span>
+                <OutlineList headings={headings} compact />
+              </div>
+            </aside>
+          )}
           <IconPicker
             value={document.icon ?? null}
             editable={canModify}

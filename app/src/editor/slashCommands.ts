@@ -51,6 +51,10 @@ const SLASH_COMMANDS: SlashCommand[] = [
     id: "toggle", label: "Section repliable", description: "Un titre qui déplie son contenu", glyph: "▸", group: "Blocs", keywords: ["toggle", "repliable", "details", "accordeon"],
     run: (e, r) => block(e, r).insertContent({ type: "toggle", attrs: { summary: "", open: true }, content: [{ type: "paragraph" }] }).run(),
   },
+  {
+    id: "toc", label: "Sommaire", description: "Table des matières des titres de la page", glyph: "☰", group: "Blocs", keywords: ["sommaire", "table", "matieres", "toc", "plan"],
+    run: (e, r) => block(e, r).insertContent({ type: "embedBlock", attrs: { source: "::toc[]::" } }).run(),
+  },
   { id: "divider", label: "Séparateur", description: "Ligne horizontale", glyph: "—", group: "Blocs", keywords: ["divider", "separateur", "ligne", "hr"], run: (e, r) => block(e, r).setHorizontalRule().run() },
   {
     id: "code", label: "Code", description: "Bloc de code avec coloration", glyph: "{}", group: "Blocs", keywords: ["code"],

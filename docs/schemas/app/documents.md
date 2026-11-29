@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Sommaire
+
+`/sommaire` insère le bloc `::toc[]::` : la liste des titres (niveaux 1 à 3) de la page, tenue à jour pendant l’édition, chaque titre menant à sa place. Sur les grands écrans (2xl), une page texte d’au moins trois titres affiche aussi « Sur cette page » dans la marge droite, avec le titre en cours de lecture en gras, sauf quand un panneau latéral est ouvert. Les titres sont lus dans l’éditeur (`hooks/useHeadings.ts`, `components/PageOutline.tsx`). À l’export Markdown, le bloc devient une liste de liens vers les titres.
+
 ## Pièces jointes et extraction par l’IA
 
 `/fichier`, ou un fichier qui n’est pas une image glissé dans la page, joint un fichier à la page (25 Mo au plus). Il est enregistré à côté des images de la page (`DocumentFile`, `IMAGE_STORAGE_PATH/<page>/files/<id>`) et inséré comme bloc `::file[<JSON>]::` : nom, taille, téléchargement. Un PDF, reconnu à ses premiers octets, s’ouvre en aperçu dans la page ; tout autre fichier est servi en téléchargement (`application/octet-stream`, en bac à sable), jamais affiché. Les droits sont ceux des images : page publique ou utilisateur connecté.

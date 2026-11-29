@@ -45,3 +45,9 @@ describe("import", () => {
     expect(resolvePath("a/b/c.md", "../d%20e.md")).toBe("a/d e.md");
   });
 });
+
+describe("table of contents export", () => {
+  it("writes the headings as a linked list", () => {
+    expect(exportMarkdown("P", "::toc[]::\n\n# Projet Alpha\n\n## Étape 1 : début\n", new Map(), "https://x")).toBe("# P\n\n- [Projet Alpha](#projet-alpha)\n  - [Étape 1 : début](#étape-1-début)\n\n# Projet Alpha\n\n## Étape 1 : début\n\n");
+  });
+});
