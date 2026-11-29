@@ -1,6 +1,9 @@
 import express, { Router } from "express";
 import {
   undoAiTurn,
+  getBudget,
+  listBudgets,
+  setUserBudget,
   transformSelection,
   createConversation,
   deleteConversation,
@@ -41,6 +44,9 @@ router.delete("/conversations/:id", canChat, deleteConversation);
 router.post("/conversations/:id/messages", canChat, messageBody, sendMessage);
 router.post("/turns/:id/undo", canChat, undoAiTurn);
 router.post("/transform", canChat, transformSelection);
+router.get("/budget", getBudget);
+router.get("/budgets", adminMiddleware(), listBudgets);
+router.put("/budgets/:id", adminMiddleware(), setUserBudget);
 router.get("/schedules", canChat, listAiSchedules);
 router.post("/schedules", canChat, postAiSchedule);
 router.patch("/schedules/:id", canChat, patchAiSchedule);

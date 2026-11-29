@@ -5,6 +5,7 @@ import { appQueue } from "../config/queue";
 import { nextCronRun, SCHEDULER_TIMEZONE } from "../utils/cronSchedule";
 import { httpError, notFound } from "../utils/httpError";
 import { notify } from "./notificationService";
+import { assertBudget, recordUsage } from "./aiBudgetService";
 import { assertValidCron } from "./schedulerService";
 
 // Scheduled assistant runs: a prompt run on a cron by the API (queue "app"), as its user, in
@@ -119,6 +120,7 @@ export const runAiSchedule = async (aiScheduleId: number) => {
   if (!ctx) return "missing";
   if (!ctx.isAdmin && !ctx.permissions?.useAiChatBot) return fail("Vous n’avez plus accès à l’assistant.");
   try {
+    await assertBudget(schedule.userId);
     const config = await getAiConfig();
     const existing = schedule.conversationId ? await prisma.conversation.findUnique({ where: { id: schedule.conversationId }, select: { id: true } }) : null;
     const conversation = existing ?? (await prisma.conversation.create({ data: { title: schedule.title, authorId: schedule.userId } }));
@@ -134,6 +136,7 @@ export const runAiSchedule = async (aiScheduleId: number) => {
       ctx,
       config,
     });
+    await recordUsage(schedule.userId, usage).catch(() => undefined);
     // The answer: the assistant's texts written during this run.
     const replies = await prisma.aiMessage.findMany({ where: { conversationId: conversation.id, role: "assistant", created_at: { gte: startedAt } }, orderBy: { id: "asc" } });
     const answer = replies.map((row) => (row.data as { content?: unknown }).content).filter((content): content is string => typeof content === "string" && Boolean(content)).join("\n\n");

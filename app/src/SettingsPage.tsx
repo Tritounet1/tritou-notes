@@ -6,6 +6,7 @@ import { useConfirm } from "./hooks/useConfirm";
 import { AiSettings } from "./components/AiSettings";
 import { McpSettings } from "./components/McpSettings";
 import { NotificationSettings } from "./components/NotificationSettings";
+import { AiBudgets } from "./components/AiBudgets";
 
 const EyeIcon = ({ open }: { open: boolean }) => (
   <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
@@ -56,6 +57,7 @@ interface Settings {
   openrouterApiKeySet: boolean;
   aiTextModel: string | null;
   aiImageModel: string | null;
+  aiMonthlyTokens: number | null;
   smtpUser: string | null;
   smtpPasswordSet: boolean;
   smtpHost: string | null;
@@ -71,7 +73,7 @@ export const SettingsPage = () => {
   const requested = searchParams.get("tab") as Tab | null;
   const tab: Tab = requested === "mcp" || requested === "notifications" || (isAdmin && (requested === "ai" || requested === "mail")) ? requested : "account";
   const setTab = (next: Tab) => setSearchParams(next === "account" ? {} : { tab: next }, { replace: true });
-  const [ai, setAi] = useState({ keySet: false, textModel: null as string | null, imageModel: null as string | null });
+  const [ai, setAi] = useState({ keySet: false, textModel: null as string | null, imageModel: null as string | null, monthlyTokens: null as number | null });
   const [settingsId, setSettingsId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -110,7 +112,7 @@ export const SettingsPage = () => {
           if (data.length > 0) {
             const s = data[0];
             setSettingsId(s.id);
-            setAi({ keySet: s.openrouterApiKeySet, textModel: s.aiTextModel, imageModel: s.aiImageModel });
+            setAi({ keySet: s.openrouterApiKeySet, textModel: s.aiTextModel, imageModel: s.aiImageModel, monthlyTokens: s.aiMonthlyTokens ?? null });
             setSmtpHost(s.smtpHost || "");
             setSmtpPort(s.smtpPort?.toString() || "587");
             setSmtpUser(s.smtpUser || "");
@@ -358,7 +360,10 @@ export const SettingsPage = () => {
           )}
 
           {isAdmin && tab === "ai" && settingsId !== null && (
-            <AiSettings settingsId={settingsId} keySet={ai.keySet} textModel={ai.textModel} imageModel={ai.imageModel} onFeedback={showFeedback} />
+            <>
+              <AiSettings settingsId={settingsId} keySet={ai.keySet} textModel={ai.textModel} imageModel={ai.imageModel} onFeedback={showFeedback} />
+              <AiBudgets settingsId={settingsId} defaultLimit={ai.monthlyTokens} onFeedback={showFeedback} />
+            </>
           )}
 
           {isAdmin && tab === "mail" && (

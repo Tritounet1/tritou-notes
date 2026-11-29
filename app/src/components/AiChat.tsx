@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -223,6 +223,14 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   // Model of the open conversation (null: workspace default) and what it used so far.
   const [model, setModel] = useState<string | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  // This month's budget of the user, when one is set.
+  const [budget, setBudget] = useState<{ used: number; limit: number | null } | null>(null);
+  const refreshBudget = useCallback(() => {
+    apiFetch("/api/ai/budget").then((res) => (res.ok ? res.json() : null)).then((data) => data && setBudget({ used: data.used, limit: data.limit })).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    refreshBudget();
+  }, [refreshBudget]);
   // Pages mentioned with "@" (sent as context), and the "@" menu being typed.
   const [mentions, setMentions] = useState<MentionedPage[]>([]);
   const [mention, setMention] = useState<{ start: number; query: string; pages: MentionedPage[]; selected: number } | null>(null);
@@ -447,6 +455,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           if (event.messages) setMessages(event.messages);
           if (event.turns) setTurns(event.turns);
           if (event.type === "done" && event.usage) setUsage(event.usage);
+          refreshBudget();
           // Short title written by the model for a new conversation.
           if (event.type === "done" && event.title) {
             const title = event.title;
@@ -722,6 +731,14 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
                   if (activeId !== null) void apiFetch(`/api/ai/conversations/${activeId}`, { method: "PATCH", body: JSON.stringify({ model: next }) });
                 }}
               />
+            )}
+            {budget?.limit != null && (
+              <span
+                className={`shrink-0 font-mono text-[11px] ${budget.used >= budget.limit ? "text-danger-ink" : budget.used >= budget.limit * 0.8 ? "text-coral-ink" : "text-muted"}`}
+                title="Votre budget d’IA ce mois-ci"
+              >
+                {Math.round((budget.used / budget.limit) * 100)} % du budget
+              </span>
             )}
             {usage && (
               <span className="shrink-0 font-mono text-[11px] text-muted" title={`${usage.tokensIn.toLocaleString("fr-FR")} tokens envoyés, ${usage.tokensOut.toLocaleString("fr-FR")} reçus`}>

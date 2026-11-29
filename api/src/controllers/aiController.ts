@@ -3,6 +3,8 @@ import type { NextFunction, Request, Response } from "express";
 import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
 import { recordTurn, turnsOf, undoTurn } from "../services/aiUndoService";
 import { isTransform, transformText } from "../ai/transform";
+import { assertBudget, budgetOf, recordUsage } from "../services/aiBudgetService";
+import type { Usage } from "../ai/openrouter";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -215,6 +217,7 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     const parts = [...mentioned.parts, ...attachments.map(attachmentToPart)];
     // The conversation's own model when one was chosen.
     const config = await getAiConfig().then((workspace) => ({ ...workspace, textModel: conversation.model ?? workspace.textModel }));
+    await assertBudget(req.user.id);
     const ctx = await toolContext(req);
     busyConversations.add(conversation.id);
     locked = conversation.id;
@@ -249,6 +252,7 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     const startedAt = new Date(Date.now() - 1);
     const lastRow = await prisma.aiMessage.findFirst({ where: { conversationId: conversation.id }, orderBy: { id: "desc" }, select: { id: true } });
     const finish = async (usage?: { tokensIn: number; tokensOut: number; cost: number }) => {
+      await recordUsage(req.user.id, usage).catch((error) => console.error("Could not record AI usage:", error));
       if (ctx.changed.size) await recordTurn(conversation.id, lastRow?.id ?? 0, startedAt, [...ctx.changed]).catch((error) => console.error("Could not record the reply's changes:", error));
       const updated = await prisma.conversation.update({
         where: { id: conversation.id },
@@ -294,6 +298,38 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
   }
 };
 
+/** This month's AI usage and budget of the signed-in user. */
+export const getBudget = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await budgetOf(req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Administrators: every user's usage this month, and their own budget. */
+export const listBudgets = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const users = await prisma.user.findMany({ select: { id: true, username: true, aiMonthlyTokens: true }, orderBy: { username: "asc" } });
+    res.json(await Promise.all(users.map(async (user) => ({ id: user.id, username: user.username, ownLimit: user.aiMonthlyTokens, ...(await budgetOf(user.id)) }))));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Administrators: a user's own monthly budget (null: the workspace's default). */
+export const setUserBudget = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const raw = req.body?.monthlyTokens;
+    const monthlyTokens = raw === null || raw === "" || raw === undefined ? null : Math.max(0, Math.trunc(Number(raw)));
+    if (monthlyTokens !== null && !Number.isFinite(monthlyTokens)) throw httpError("Budget invalide.");
+    await prisma.user.update({ where: { id: parseInt(req.params.id, 10) }, data: { aiMonthlyTokens: monthlyTokens } });
+    res.json(await budgetOf(parseInt(req.params.id, 10)));
+  } catch (error) {
+    next(error);
+  }
+};
+
 /** Undoes what an assistant reply did to pages ({ force } also undoes pages edited since). */
 export const undoAiTurn = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
@@ -311,8 +347,11 @@ export const transformSelection = async (req: Request, res: Response, next: Next
     if (typeof text !== "string" || !text.trim()) throw httpError("Sélectionnez du texte.");
     const wait = aiMessageBudget.retryAfter(`user:${req.user.id}`);
     if (wait > 0) throw httpError(`Limite de messages à l’assistant atteinte : réessayez dans ${Math.ceil(wait / 60)} min.`, 429);
+    await assertBudget(req.user.id);
     aiMessageBudget.fail(`user:${req.user.id}`);
-    const result = await transformText(await getAiConfig(), action, text, typeof language === "string" ? language.slice(0, 40) : "");
+    let usage: Usage | undefined;
+    const result = await transformText(await getAiConfig(), action, text, typeof language === "string" ? language.slice(0, 40) : "", (reported) => (usage = reported));
+    await recordUsage(req.user.id, usage).catch(() => undefined);
     res.json({ result });
   } catch (error) {
     next(error);

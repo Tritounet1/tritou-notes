@@ -34,6 +34,9 @@ model User {
   pageVisits        DocumentVisit[]
   comments          Comment[]
   notificationChannels NotificationChannel[]
+  aiUsage           AiUsageMonth[]
+  /// Monthly AI token budget of this user (null: the workspace's default).
+  aiMonthlyTokens   Int?
 }
 
 model Document {
@@ -285,6 +288,8 @@ model Settings {
   openrouterApiKey String?
   aiTextModel      String?
   aiImageModel     String?
+  /// Default monthly AI token budget per user (null: unlimited).
+  aiMonthlyTokens  Int?
   smtpUser        String?
   smtpPassword    String?
   smtpHost        String?
@@ -487,4 +492,18 @@ model AiTurn {
   undone_at      DateTime?
 
   @@index([conversationId])
+}
+
+// AI tokens used by a user in a month ("2026-11"), and the budget alerts already sent.
+model AiUsageMonth {
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  month      String
+  tokens_in  Int    @default(0)
+  tokens_out Int    @default(0)
+  cost       Float  @default(0)
+  /// Highest alert sent this month: 0, 80 or 100 (%).
+  alerted    Int    @default(0)
+
+  @@id([userId, month])
 }
