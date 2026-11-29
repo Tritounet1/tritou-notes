@@ -20,6 +20,8 @@ export interface Document {
   /** Parent chain, root first (only on GET /api/documents/:id). */
   ancestors?: { id: number; title: string }[];
   children?: SubPage[];
+  /** Pages that mention this one (GET only). */
+  backlinks?: SubPage[];
 }
 
 /**

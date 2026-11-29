@@ -16,7 +16,7 @@ import { CodeFence, EmbedBlock, markdownExtensions } from "./markdownNodes";
 import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
 import { CodeFenceView, EmbedBlockView } from "./nodeViews";
 import type { SlashAction } from "./slashCommands";
-import { SlashMenu } from "./SlashMenu";
+import { PageMentionMenu, SlashMenu } from "./SlashMenu";
 
 // The editor of text pages: what you type is shown formatted right away (Notion-like), and the
 // page is still stored as Markdown. "/" opens the block menu; selecting text shows a format bar.
@@ -154,6 +154,7 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
         SlashMenu.configure({
           getContext: () => ({ actions: { open: (action, position) => live.current.open(action, position) }, can: () => live.current.canUseAi }),
         }),
+        PageMentionMenu,
         EditorBehaviors.configure({
           getContext: () => ({
             onLinkBlock: (id) => setPendingLinkId(id),
@@ -271,9 +272,22 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
 
     return (
       <BlocksContext.Provider value={context}>
+        {/* Links to the app's pages (mentions) open in the app: on click when reading, ⌘/Ctrl+click when editing. */}
+        <div
+          className="contents"
+          onClickCapture={(event) => {
+            const anchor = (event.target as HTMLElement).closest("a");
+            const id = anchor?.getAttribute("href")?.match(/^\/document\/(\d+)$/)?.[1];
+            if (!id || (editable && !(event.metaKey || event.ctrlKey))) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenPage(Number(id));
+          }}
+        >
         {editable && <FormatBar editor={editor} />}
         {editable && <BlockHandle editor={editor} />}
         <EditorContent editor={editor} />
+        </div>
 
         {dialog?.action === "planificateur" && (
           <SchedulerPickerDialog

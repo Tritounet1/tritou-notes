@@ -3,6 +3,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { loadPages, matchPages } from "../components/ai/pageMentions";
 import { filterSlashCommands, type SlashActions, type SlashCommand } from "./slashCommands";
 
 // "/" opens a menu of blocks at the caret, filtered by what is typed after it.
@@ -105,6 +106,44 @@ const place = (element: HTMLElement, rect: DOMRect | null | undefined) => {
   element.style.top = `${below ? rect.bottom + 6 : Math.max(8, rect.top - height - 6)}px`;
 };
 
+/** The floating list shared by the "/" and "@" menus. */
+const menuRenderer = () => {
+  let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
+  // Escape hides the menu until the "/" is typed again.
+  let dismissed = false;
+  const container = document.createElement("div");
+  container.style.position = "fixed";
+  container.style.zIndex = "60";
+  return {
+    onStart: (props: SuggestionProps<SlashCommand>) => {
+      dismissed = false;
+      renderer = new ReactRenderer(SlashMenuList, { props: { items: props.items, command: props.command }, editor: props.editor });
+      container.appendChild(renderer.element);
+      document.body.appendChild(container);
+      requestAnimationFrame(() => place(container, props.clientRect?.()));
+    },
+    onUpdate: (props: SuggestionProps<SlashCommand>) => {
+      if (dismissed) return;
+      renderer?.updateProps({ items: props.items, command: props.command });
+      requestAnimationFrame(() => place(container, props.clientRect?.()));
+    },
+    onKeyDown: (props: SuggestionKeyDownProps) => {
+      if (dismissed) return false;
+      if (props.event.key === "Escape") {
+dismissed = true;
+container.remove();
+return true;
+      }
+      return renderer?.ref?.onKeyDown(props) ?? false;
+    },
+    onExit: () => {
+      container.remove();
+      renderer?.destroy();
+      renderer = null;
+    },
+  };
+};
+
 export const SlashMenu = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
 
@@ -123,42 +162,49 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
         allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
         items: ({ query }) => filterSlashCommands(query, getContext().can),
         command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashCommand }) => props.run(editor, range, getContext().actions),
-        render: () => {
-          let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
-          // Escape hides the menu until the "/" is typed again.
-          let dismissed = false;
-          const container = document.createElement("div");
-          container.style.position = "fixed";
-          container.style.zIndex = "60";
-          return {
-            onStart: (props: SuggestionProps<SlashCommand>) => {
-              dismissed = false;
-              renderer = new ReactRenderer(SlashMenuList, { props: { items: props.items, command: props.command }, editor: props.editor });
-              container.appendChild(renderer.element);
-              document.body.appendChild(container);
-              requestAnimationFrame(() => place(container, props.clientRect?.()));
-            },
-            onUpdate: (props: SuggestionProps<SlashCommand>) => {
-              if (dismissed) return;
-              renderer?.updateProps({ items: props.items, command: props.command });
-              requestAnimationFrame(() => place(container, props.clientRect?.()));
-            },
-            onKeyDown: (props: SuggestionKeyDownProps) => {
-              if (dismissed) return false;
-              if (props.event.key === "Escape") {
-                dismissed = true;
-                container.remove();
-                return true;
-              }
-              return renderer?.ref?.onKeyDown(props) ?? false;
-            },
-            onExit: () => {
-              container.remove();
-              renderer?.destroy();
-              renderer = null;
-            },
-          };
-        },
+        render: menuRenderer,
+      }),
+    ];
+  },
+});
+
+const TYPE_LABEL: Record<string, string> = { TEXT: "Page", EXCEL: "Tableur", TODO: "To-do" };
+
+/**
+ * "@" in a text page: mention another page. The mention is stored as a Markdown link to it
+ * ([Titre](/document/12)), readable everywhere; pages that mention a page list as its backlinks.
+ */
+export const PageMentionMenu = Extension.create({
+  name: "pageMentionMenu",
+
+  addProseMirrorPlugins() {
+    return [
+      Suggestion<SlashCommand>({
+        editor: this.editor,
+        pluginKey: new PluginKey("pageMentionMenu"),
+        char: "@",
+        allow: ({ state, range }) => !state.doc.resolve(range.from).parent.type.spec.code,
+        items: async ({ query }) =>
+          matchPages(await loadPages(), query, []).map((page) => ({
+            id: `page-${page.id}`,
+            label: page.title || "Sans titre",
+            description: TYPE_LABEL[page.type] ?? "Page",
+            glyph: "¶",
+            group: "Pages",
+            keywords: [],
+            run: (editor: Editor, range: Range) =>
+              editor
+                .chain()
+                .focus()
+                .deleteRange(range)
+                .insertContent([
+                  { type: "text", text: page.title || "Sans titre", marks: [{ type: "link", attrs: { href: `/document/${page.id}` } }] },
+                  { type: "text", text: " " },
+                ])
+                .run(),
+          })),
+        command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashCommand }) => props.run(editor, range, { open: () => {} }),
+        render: menuRenderer,
       }),
     ];
   },

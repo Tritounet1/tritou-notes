@@ -71,12 +71,19 @@ export const getDocumentById = async (
     }
     // Signed-out readers of a public page only see the public parts of its tree.
     const visible = (page: { public: boolean }) => Boolean(req.user) || page.public;
-    const [ancestors, children] = await Promise.all([
+    const [ancestors, children, backlinks] = await Promise.all([
       ancestorsOf(document.parentId),
       prisma.document.findMany({
         where: { parentId: id, ...ACTIVE },
         select: { id: true, title: true, type: true, public: true },
         orderBy: { created_at: "asc" },
+      }),
+      // Backlinks: the pages that mention this one ([Titre](/document/id)).
+      prisma.document.findMany({
+        where: { id: { not: id }, text: { contains: `](/document/${id})` }, ...ACTIVE },
+        select: { id: true, title: true, type: true, public: true },
+        orderBy: { last_update: "desc" },
+        take: 50,
       }),
     ]);
     // Folder path of the page's top-level ancestor (folders hold root pages only), for the breadcrumb.
@@ -88,6 +95,7 @@ export const getDocumentById = async (
       folders: req.user ? await folderChain(rootFolderId) : [],
       ancestors: ancestors.filter(visible).map(({ id, title }) => ({ id, title })),
       children: children.filter(visible).map(({ id, title, type }) => ({ id, title, type })),
+      backlinks: backlinks.filter(visible).map(({ id, title, type }) => ({ id, title, type })),
     });
   } catch (error) {
     next(error);

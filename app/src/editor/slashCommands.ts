@@ -10,7 +10,7 @@ export interface SlashCommand {
   description: string;
   /** Short glyph shown in the menu tile. */
   glyph: string;
-  group: "Blocs" | "Insérer";
+  group: "Blocs" | "Insérer" | "Pages";
   /** Also matched when filtering (the former /names included). */
   keywords: string[];
   /** Commands that need a permission the user may not have. */

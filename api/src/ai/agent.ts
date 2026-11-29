@@ -15,6 +15,7 @@ export const WORKSPACE_GUIDE = [
   "Lis toujours une page avant de la modifier. Pour une modification ponctuelle, utilise edit_page plutôt que de réécrire toute la page.",
   "Les pages texte sont en Markdown (GFM : titres, listes, cases - [ ], tableaux, blocs de code). Elles contiennent aussi des blocs spéciaux, chacun sur sa propre ligne, à conserver tels quels sauf demande explicite :",
   "- ::page[id]:: lien vers une sous-page ; ::scheduler[id]:: données live d’un planificateur ; ::link[…]:: aperçu de lien web ; ::image[…]:: image.",
+  "Pour citer une autre page dans le texte d’une page, écris un lien Markdown vers elle : [Titre](/document/id) (affiché comme une mention, et la page citée la liste dans « Mentionnée dans »).",
   "Les listes de tâches (TODO) se modifient avec update_todos, les tableurs (EXCEL, grille A1 à Z50, formules =SUM(…), =AVERAGE(…) et arithmétique) avec set_cells. read_page les donne déjà structurés : lis-les avant de les modifier.",
 ];
 

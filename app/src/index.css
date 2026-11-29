@@ -345,3 +345,12 @@
 .doc-editor .ProseMirror-hideselection *::selection {
   background: transparent;
 }
+
+/* Mention of another page ([Titre](/document/12)): a page chip instead of a plain link. */
+.doc-editor a[href^="/document/"]:not(.embed-block *, .code-fence *) {
+  @apply rounded-md bg-indigo-tint px-1 py-px font-medium no-underline;
+}
+.doc-editor a[href^="/document/"]:not(.embed-block *, .code-fence *)::before {
+  content: "¶ ";
+  @apply text-indigo-light;
+}

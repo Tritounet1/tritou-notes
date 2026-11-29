@@ -306,6 +306,13 @@ export const DocumentPage = () => {
           );
         })()}
 
+        {document.backlinks && document.backlinks.length > 0 && (
+          <section aria-label="Mentionnée dans" className="mx-auto flex max-w-[760px] flex-col gap-1 px-5 pb-10 sm:px-10">
+            <h2 className="eyebrow px-2 pb-1">Mentionnée dans</h2>
+            {document.backlinks.map((page) => <SubPageBlock key={page.id} page={page} />)}
+          </section>
+        )}
+
         {/* Room to scroll past the end, like Notion; clicking it resumes writing at the end. */}
         {document.type === "TEXT" && (
           <div

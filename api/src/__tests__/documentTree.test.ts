@@ -19,7 +19,9 @@ beforeEach(() => {
   resetDatabase();
   db.document.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => pages.find(p => p.id === where.id) ?? null);
   db.document.findFirst.mockImplementation(async ({ where }: { where: { id: number } }) => pages.find(p => p.id === where.id) ?? null);
-  db.document.findMany.mockImplementation(async ({ where }: { where: { parentId: number | { in: number[] } } }) => {
+  db.document.findMany.mockImplementation(async ({ where }: { where: { parentId?: number | { in: number[] } } }) => {
+    // Backlink lookups (by text) find nothing here.
+    if (where.parentId === undefined) return [];
     const parents = typeof where.parentId === "number" ? [where.parentId] : where.parentId.in;
     return pages.filter(p => p.parentId !== null && parents.includes(p.parentId)).map(p => ({ ...p, type: "TEXT" }));
   });
@@ -79,6 +81,16 @@ describe("document controller with sub-pages", () => {
 
     const anonymous = await call(documents.getDocumentById, {}, { params: { id: "1" }, user: undefined });
     expect(anonymous.json.mock.calls[0][0].children).toEqual([]);
+  });
+
+  it("lists the pages that mention a page, as backlinks", async () => {
+    db.document.findMany.mockImplementation(async ({ where }: { where: { parentId?: number; text?: { contains: string } } }) =>
+      where.text ? [{ id: 4, title: "Other", type: "TEXT", public: true }, { id: 2, title: "Private", type: "TEXT", public: false }] : []);
+    const signedIn = await call(documents.getDocumentById, {}, { params: { id: "3" } });
+    expect(signedIn.json.mock.calls[0][0].backlinks).toEqual([{ id: 4, title: "Other", type: "TEXT" }, { id: 2, title: "Private", type: "TEXT" }]);
+    expect(db.document.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { not: 3 }, text: { contains: "](/document/3)" }, deleted_at: null } }));
+    const anonymous = await call(documents.getDocumentById, {}, { params: { id: "1" }, user: undefined });
+    expect(anonymous.json.mock.calls[0][0].backlinks).toEqual([{ id: 4, title: "Other", type: "TEXT" }]);
   });
 
   it("puts the whole subtree in the trash, keeping its images", async () => {
