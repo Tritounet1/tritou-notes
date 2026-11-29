@@ -385,7 +385,8 @@ const pageTools: Record<string, Tool> = {
       name: "set_cells",
       description:
         "Écrit dans un tableur (page EXCEL) : `cells` associe une référence (A1 à Z50) à une valeur. " +
-        "Une valeur commençant par « = » est une formule : SUM(A1:A5), AVERAGE(B2:B9), ou de l’arithmétique sur des cellules (=A1*B1+2). " +
+        "Une valeur commençant par « = » est une formule : SUM(A1:A5), AVERAGE, COUNT, COUNTA, MIN, MAX, IF(B2>100;\"cher\";\"ok\"), AND, OR, NOT, ROUND(x;2), ABS, CONCAT, " +
+        "comparaisons (= <> < > <= >=), concaténation (&) et arithmétique sur des cellules (=A1*B1+2). La clé _widths (largeurs de colonnes) n’est pas une cellule. " +
         "Une chaîne vide efface la cellule. Les autres cellules ne changent pas.",
       parameters: {
         type: "object",

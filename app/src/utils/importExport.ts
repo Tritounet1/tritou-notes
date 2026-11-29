@@ -1,4 +1,5 @@
 import { parseDocumentImage } from "./documentImages";
+import { sheetEvaluator } from "./formulas";
 import { parseWebLink } from "./webLinks";
 
 // Pages to files (Markdown, CSV) and files to pages (Markdown, a Notion export, CSV).
@@ -56,7 +57,7 @@ const csvField = (value: string) => (/[",;\n]/.test(value) ? `"${value.replace(/
 
 /** A spreadsheet's values as CSV (formulas exported as their result). */
 export const cellsToCsv = (data: string) => {
-  let cells: Record<string, { value?: string }> = {};
+  let cells: Record<string, { value?: string; formula?: string }> = {};
   try {
     cells = JSON.parse(data || "{}");
   } catch {
@@ -66,10 +67,11 @@ export const cellsToCsv = (data: string) => {
   const colIndex = (letters: string) => [...letters].reduce((n, c) => n * 26 + (c.charCodeAt(0) - 64), 0) - 1;
   const rows = Math.max(0, ...positions.map((match) => Number(match[2])));
   const cols = Math.max(0, ...positions.map((match) => colIndex(match[1]) + 1));
+  const shown = sheetEvaluator(cells);
   const lines: string[] = [];
   for (let row = 1; row <= rows; row++) {
     const fields: string[] = [];
-    for (let col = 0; col < cols; col++) fields.push(csvField(String(cells[`${columnLabel(col)}${row}`]?.value ?? "")));
+    for (let col = 0; col < cols; col++) fields.push(csvField(shown(`${columnLabel(col)}${row}`)));
     lines.push(fields.join(","));
   }
   return lines.join("\n") + "\n";
@@ -77,11 +79,12 @@ export const cellsToCsv = (data: string) => {
 
 // ---- Import ----
 
-/** CSV rows (comma or semicolon, quoted fields, newlines in quotes). */
+/** CSV rows (comma, semicolon or tab, quoted fields, newlines in quotes). */
 export const parseCsv = (text: string): string[][] => {
   const source = text.replace(/^\uFEFF/, "");
   const firstLine = source.split(/\r?\n/, 1)[0] ?? "";
-  const separator = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+  // The most frequent of tab, semicolon and comma on the first line.
+  const separator = ["\t", ";", ","].reduce((best, candidate) => (firstLine.split(candidate).length > firstLine.split(best).length ? candidate : best));
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";

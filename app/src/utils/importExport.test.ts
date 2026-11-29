@@ -12,7 +12,7 @@ describe("export", () => {
   it("exports to-dos as a checklist and spreadsheets as CSV", () => {
     expect(todosToMarkdown("Courses", JSON.stringify({ todos: [{ title: "Pain", completed: true }, { title: "Lait", description: "demi-écrémé" }] }))).toBe("# Courses\n\n- [x] Pain\n- [ ] Lait\n  demi-écrémé\n");
     expect(todosToMarkdown("Voyage", JSON.stringify({ todos: [{ id: "a", title: "Préparer", due: "2026-12-01" }, { id: "b", title: "Billets", parentId: "a", due: "2026-11-30T18:00" }] }))).toBe("# Voyage\n\n- [ ] Préparer (échéance 2026-12-01)\n  - [ ] Billets (échéance 2026-11-30 18:00)\n");
-    expect(cellsToCsv(JSON.stringify({ A1: { value: "Nom" }, B1: { value: "Prix" }, A2: { value: "Lampe, laiton" }, B2: { value: "39" } }))).toBe('Nom,Prix\n"Lampe, laiton",39\n');
+    expect(cellsToCsv(JSON.stringify({ A1: { value: "Nom" }, B1: { value: "Prix" }, A2: { value: "Lampe, laiton" }, B2: { value: "39" }, B3: { value: "", formula: "=B2*2" }, _widths: { A: 200 } }))).toBe('Nom,Prix\n"Lampe, laiton",39\n,78\n');
   });
 });
 
@@ -20,6 +20,7 @@ describe("import", () => {
   it("reads CSV with quotes, newlines in fields and semicolons", () => {
     expect(parseCsv('﻿a,"b, c","d ""e"""\n1,"2\n3",4\r\n\n')).toEqual([["a", "b, c", 'd "e"'], ["1", "2\n3", "4"]]);
     expect(parseCsv("x;y\n1;2")).toEqual([["x", "y"], ["1", "2"]]);
+    expect(parseCsv("a\tb, c\n1\t2")).toEqual([["a", "b, c"], ["1", "2"]]);
     expect(csvToCells([["Nom", "Prix"], ["Lampe", " 39 "]])).toEqual({ A1: { value: "Nom" }, B1: { value: "Prix" }, A2: { value: "Lampe" }, B2: { value: "39" } });
   });
 

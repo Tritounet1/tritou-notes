@@ -440,3 +440,9 @@
     background: white;
   }
 }
+
+/* While a spreadsheet column is resized. */
+body.col-resizing {
+  cursor: col-resize;
+  user-select: none;
+}

@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { evaluateArithmetic } from "../utils/arithmetic";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { sheetEvaluator } from "../utils/formulas";
+import { parseCsv } from "../utils/importExport";
+
+// Spreadsheet pages: { "A1": { value, formula? }, …, "_widths": { "B": 180 } } (column widths
+// in px; the other keys are cells, also written by the assistant's set_cells).
 
 interface CellData {
   value: string;
@@ -18,6 +22,17 @@ interface SpreadsheetEditorProps {
 
 const INITIAL_ROWS = 50;
 const INITIAL_COLS = 26;
+const DEFAULT_WIDTH = 96;
+const WIDTHS_KEY = "_widths";
+
+const parseSheet = (data: string): { cells: SpreadsheetData; widths: Record<string, number> } => {
+  try {
+    const { [WIDTHS_KEY]: widths, ...cells } = data ? JSON.parse(data) : {};
+    return { cells, widths: widths && typeof widths === "object" ? widths : {} };
+  } catch {
+    return { cells: {}, widths: {} };
+  }
+};
 
 const getColumnLabel = (index: number): string => {
   let label = "";
@@ -54,13 +69,10 @@ export const SpreadsheetEditor = ({
   onChange,
   readOnly = false,
 }: SpreadsheetEditorProps) => {
-  const [cells, setCells] = useState<SpreadsheetData>(() => {
-    try {
-      return data ? JSON.parse(data) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [cells, setCells] = useState<SpreadsheetData>(() => parseSheet(data).cells);
+  const [widths, setWidths] = useState<Record<string, number>>(() => parseSheet(data).widths);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [notice, setNotice] = useState("");
 
   const [selectedCell, setSelectedCell] = useState<string | null>(null);
   const [editingCell, setEditingCell] = useState<string | null>(null);
@@ -73,104 +85,70 @@ export const SpreadsheetEditor = ({
 
   // Sync changes to parent
   useEffect(() => {
-    const jsonData = JSON.stringify(cells);
+    const jsonData = JSON.stringify(Object.keys(widths).length ? { ...cells, [WIDTHS_KEY]: widths } : cells);
     if (jsonData !== data) {
       onChange(jsonData);
     }
-  }, [cells, data, onChange]);
+  }, [cells, widths, data, onChange]);
 
-  // Calculate cell value (handle formulas)
-  const calculateValue = useCallback(
-    (cellKey: string, visited: Set<string> = new Set()): string => {
-      const cell = cells[cellKey];
-      if (!cell) return "";
+  // Shown values, formulas computed once per change.
+  const calculateValue = useMemo(() => sheetEvaluator(cells), [cells]);
 
-      const value = cell.formula || cell.value;
+  const widthOf = (col: number) => widths[getColumnLabel(col)] ?? DEFAULT_WIDTH;
 
-      if (!value.startsWith("=")) {
-        return value;
-      }
+  /** Drags a column's right edge to resize it (double-click: back to the default width). */
+  const startResize = (event: React.MouseEvent, col: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const label = getColumnLabel(col);
+    const [startX, startWidth] = [event.clientX, widthOf(col)];
+    const move = (e: MouseEvent) => setWidths((prev) => ({ ...prev, [label]: Math.round(Math.min(480, Math.max(48, startWidth + e.clientX - startX))) }));
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      document.body.classList.remove("col-resizing");
+    };
+    document.body.classList.add("col-resizing");
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  };
 
-      // Prevent circular references
-      if (visited.has(cellKey)) {
-        return "#CIRCULAR!";
-      }
-      visited.add(cellKey);
+  const resetWidth = (col: number) =>
+    setWidths((prev) => {
+      const next = { ...prev };
+      delete next[getColumnLabel(col)];
+      return next;
+    });
 
-      const formula = value.slice(1).toUpperCase();
-
-      try {
-        // Handle SUM function
-        const sumMatch = formula.match(/^SUM\(([A-Z]+\d+):([A-Z]+\d+)\)$/);
-        if (sumMatch) {
-          const start = parseCellKey(sumMatch[1]);
-          const end = parseCellKey(sumMatch[2]);
-          if (!start || !end) return "#REF!";
-
-          let sum = 0;
-          for (
-            let r = Math.min(start.row, end.row);
-            r <= Math.max(start.row, end.row);
-            r++
-          ) {
-            for (
-              let c = Math.min(start.col, end.col);
-              c <= Math.max(start.col, end.col);
-              c++
-            ) {
-              const key = getCellKey(r, c);
-              const val = parseFloat(calculateValue(key, new Set(visited)));
-              if (!isNaN(val)) sum += val;
-            }
+  /** Writes rows of text from `origin` (CSV import, or cells pasted from a spreadsheet). */
+  const writeRows = (rows: string[][], origin: string) => {
+    const start = parseCellKey(origin) ?? { row: 0, col: 0 };
+    let clipped = false;
+    setCells((prev) => {
+      const next = { ...prev };
+      rows.forEach((values, r) =>
+        values.forEach((raw, c) => {
+          const [row, col] = [start.row + r, start.col + c];
+          if (row >= INITIAL_ROWS || col >= INITIAL_COLS) {
+            clipped = true;
+            return;
           }
-          return sum.toString();
-        }
+          const key = getCellKey(row, col);
+          const value = raw.trim();
+          if (!value) delete next[key];
+          else next[key] = value.startsWith("=") ? { value: "", formula: value } : { value };
+        }),
+      );
+      return next;
+    });
+    setNotice(`${rows.length} ligne${rows.length > 1 ? "s" : ""} importée${rows.length > 1 ? "s" : ""} à partir de ${origin}${clipped ? ` (la grille s’arrête à ${getCellKey(INITIAL_ROWS - 1, INITIAL_COLS - 1)} : le reste est ignoré)` : ""}.`);
+  };
 
-        // Handle AVERAGE function
-        const avgMatch = formula.match(/^AVERAGE\(([A-Z]+\d+):([A-Z]+\d+)\)$/);
-        if (avgMatch) {
-          const start = parseCellKey(avgMatch[1]);
-          const end = parseCellKey(avgMatch[2]);
-          if (!start || !end) return "#REF!";
-
-          let sum = 0;
-          let count = 0;
-          for (
-            let r = Math.min(start.row, end.row);
-            r <= Math.max(start.row, end.row);
-            r++
-          ) {
-            for (
-              let c = Math.min(start.col, end.col);
-              c <= Math.max(start.col, end.col);
-              c++
-            ) {
-              const key = getCellKey(r, c);
-              const val = parseFloat(calculateValue(key, new Set(visited)));
-              if (!isNaN(val)) {
-                sum += val;
-                count++;
-              }
-            }
-          }
-          return count > 0 ? (sum / count).toString() : "0";
-        }
-
-        // Handle simple cell references and arithmetic
-        const expression = formula.replace(/([A-Z]+\d+)/g, (match) => {
-          const val = calculateValue(match, new Set(visited));
-          const num = parseFloat(val);
-          return isNaN(num) ? "0" : num.toString();
-        });
-
-        const result = evaluateArithmetic(expression);
-        return isNaN(result) ? "#ERROR!" : result.toString();
-      } catch {
-        return "#ERROR!";
-      }
-    },
-    [cells],
-  );
+  const importCsv = async (file: File) => {
+    const rows = parseCsv(await file.text());
+    if (!rows.length) return setNotice("Ce fichier ne contient aucune ligne.");
+    writeRows(rows, selectedCell ?? "A1");
+  };
 
   const handleCellClick = (cellKey: string, e: React.MouseEvent) => {
     if (e.shiftKey && selectedCell) {
@@ -218,6 +196,13 @@ export const SpreadsheetEditor = ({
     let { row, col } = parsed;
 
     if (editingCell) {
+      // Keys typed before the cell's input has the focus are not lost.
+      if (e.target !== inputRef.current && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setEditValue((value) => value + e.key);
+        inputRef.current?.focus();
+        return;
+      }
       if (e.key === "Enter") {
         e.preventDefault();
         commitEdit();
@@ -292,6 +277,7 @@ export const SpreadsheetEditor = ({
       return;
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !readOnly) {
       // Start editing on any character key
+      e.preventDefault();
       handleCellDoubleClick(selectedCell);
       setEditValue(e.key);
       return;
@@ -334,6 +320,15 @@ export const SpreadsheetEditor = ({
     <div
       className="flex flex-col h-full outline-none"
       onKeyDown={handleKeyDown}
+      onPaste={(event) => {
+        // Cells copied from a spreadsheet (tab-separated) fill the grid from the selected cell.
+        if (readOnly || editingCell || !selectedCell || (event.target as HTMLElement).tagName === "INPUT") return;
+        const text = event.clipboardData.getData("text/plain");
+        if (!text) return;
+        event.preventDefault();
+        const rows = text.includes("\t") || text.includes("\n") ? parseCsv(text) : [[text]];
+        writeRows(rows, selectedCell);
+      }}
       tabIndex={0}
     >
       {/* Formula bar */}
@@ -370,11 +365,29 @@ export const SpreadsheetEditor = ({
           placeholder={
             readOnly
               ? ""
-              : "Entrez une valeur ou une formule (=SUM, =AVERAGE…)"
+              : "Valeur ou formule : =SUM(B2:B9), =IF(B2>100;\"cher\";\"ok\"), =A1&\" €\"…"
           }
           readOnly={readOnly}
         />
+        {!readOnly && (
+          <>
+            <input ref={fileInput} type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" tabIndex={-1} onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void importCsv(file);
+            }} />
+            <button type="button" onClick={() => fileInput.current?.click()} title={`Importer un CSV à partir de ${selectedCell ?? "A1"}`} className="shrink-0 cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-ink-2 hover:bg-chip hover:text-ink">
+              Importer un CSV
+            </button>
+          </>
+        )}
       </div>
+      {notice && (
+        <p role="status" className="flex items-center justify-between gap-2 border-b border-line bg-neon-tint px-3 py-1.5 text-xs text-neon-ink">
+          {notice}
+          <button type="button" onClick={() => setNotice("")} aria-label="Fermer" className="cursor-pointer px-1">×</button>
+        </p>
+      )}
 
       {/* Grid */}
       <div ref={gridRef} className="flex-1 overflow-auto">
@@ -385,9 +398,21 @@ export const SpreadsheetEditor = ({
               {Array.from({ length: INITIAL_COLS }, (_, i) => (
                 <th
                   key={i}
-                  className="w-24 min-w-24 h-7 bg-paper-soft border border-line font-mono text-[11px] font-medium text-muted"
+                  style={{ width: widthOf(i), minWidth: widthOf(i), maxWidth: widthOf(i) }}
+                  className="relative h-7 bg-paper-soft border border-line font-mono text-[11px] font-medium text-muted"
                 >
                   {getColumnLabel(i)}
+                  {!readOnly && (
+                    <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Largeur de la colonne ${getColumnLabel(i)}`}
+                      title="Glisser pour redimensionner · double-clic : largeur par défaut"
+                      onMouseDown={(event) => startResize(event, i)}
+                      onDoubleClick={() => resetWidth(i)}
+                      className="absolute top-0 -right-[3px] z-10 h-full w-[6px] cursor-col-resize hover:bg-indigo/40"
+                    />
+                  )}
                 </th>
               ))}
             </tr>
@@ -409,8 +434,9 @@ export const SpreadsheetEditor = ({
                   return (
                     <td
                       key={colIndex}
+                      style={{ width: widthOf(colIndex), minWidth: widthOf(colIndex), maxWidth: widthOf(colIndex) }}
                       className={`
-                        w-24 min-w-24 h-7 border border-line-soft p-0 relative
+                        h-7 border border-line-soft p-0 relative
                         ${isSelected ? "outline-2 -outline-offset-1 outline-indigo z-10" : ""}
                         ${inSelection && !isSelected ? "bg-indigo-tint" : ""}
                         ${!isSelected && !inSelection ? "hover:bg-paper-warm" : ""}
@@ -421,6 +447,7 @@ export const SpreadsheetEditor = ({
                       {isEditing ? (
                         <input
                           ref={inputRef}
+                          autoFocus
                           type="text"
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
