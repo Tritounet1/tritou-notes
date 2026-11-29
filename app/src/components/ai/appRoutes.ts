@@ -8,8 +8,8 @@ const ROUTES: [RegExp, AppRouteKind][] = [
   [/^\/scraping-scheduler\/\d+$/, "scheduler"],
   [/^\/scraper\/\d+$/, "scraper"],
   [/^\/user\/\d+$/, "user"],
-  [/^\/settings(?:\?tab=(?:account|ai|mail|mcp))?$/, "settings"],
-  [/^\/(?:dashboard|assistant|scrapers|scraping-schedulers|instances|users|trash)$/, "section"],
+  [/^\/settings(?:\?tab=(?:account|notifications|ai|mail|mcp))?$/, "settings"],
+  [/^\/(?:dashboard|assistant|scrapers|scraping-schedulers|instances|users|graph|today|trash)$/, "section"],
 ];
 
 /** The in-app path of a link (relative, or absolute on this site), or null. */

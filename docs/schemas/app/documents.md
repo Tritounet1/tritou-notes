@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Graphe des pages
+
+`/graph` (barre latérale, palette) dessine toutes les pages et leurs liens : sous-pages en trait plein, mentions (`[Titre](/document/id)`, `::page[id]::`) en pointillé (`GET /api/documents/graph`). La disposition est un petit algorithme de forces maison et déterministe (`utils/graphLayout.ts`), recadré dans la vue. La couleur d’un nœud suit le type de page et sa taille le nombre de liens. On peut glisser pour déplacer la vue, zoomer à la molette, survoler une page pour voir ses voisins et cliquer pour l’ouvrir. Une recherche entoure les pages qui correspondent, et des filtres règlent les types de liens et les pages isolées.
+
 ## Sommaire
 
 `/sommaire` insère le bloc `::toc[]::` : la liste des titres (niveaux 1 à 3) de la page, tenue à jour pendant l’édition, chaque titre menant à sa place. Sur les grands écrans (2xl), une page texte d’au moins trois titres affiche aussi « Sur cette page » dans la marge droite, avec le titre en cours de lecture en gras, sauf quand un panneau latéral est ouvert. Les titres sont lus dans l’éditeur (`hooks/useHeadings.ts`, `components/PageOutline.tsx`). À l’export Markdown, le bloc devient une liste de liens vers les titres.

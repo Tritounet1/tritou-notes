@@ -38,3 +38,18 @@ describe("favorites and recent pages", () => {
     expect(json.mock.calls[0][0].favorite).toBe(true);
   });
 });
+
+describe("page graph", () => {
+  it("links parents to sub-pages and pages to the pages they mention, once each", async () => {
+    db.document.findMany.mockResolvedValue([
+      { id: 1, title: "Projet", type: "TEXT", icon: null, parentId: null, text: "Voir [Budget](/document/3) et [Budget](/document/3).\n::page[2]::" },
+      { id: 2, title: "Tâches", type: "TODO", icon: null, parentId: 1, text: "{}" },
+      { id: 3, title: "Budget", type: "TEXT", icon: null, parentId: null, text: "Retour au [projet](/document/1), [supprimée](/document/99)" },
+    ]);
+    const { json } = await call(shortcuts.getPageGraph);
+    const graph = json.mock.calls[0][0];
+    expect(graph.nodes.map((node: { id: number }) => node.id)).toEqual([1, 2, 3]);
+    expect(graph.nodes[0]).not.toHaveProperty("text");
+    expect(graph.edges).toEqual([{ source: 1, target: 2, kind: "sub" }, { source: 1, target: 3, kind: "mention" }]);
+  });
+});

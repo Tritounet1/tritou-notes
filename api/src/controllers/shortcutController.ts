@@ -52,6 +52,33 @@ export const semanticDocuments = async (req: Request, res: Response, next: NextF
   }
 };
 
+/**
+ * The page graph: every page (outside the trash) and its links — parent → sub-page, and
+ * mentions ([Titre](/document/id), ::page[id]::) between pages.
+ */
+export const getPageGraph = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pages = await prisma.document.findMany({ where: { deleted_at: null }, select: { id: true, title: true, type: true, icon: true, parentId: true, text: true } });
+    const ids = new Set(pages.map((page) => page.id));
+    const edges: { source: number; target: number; kind: "sub" | "mention" }[] = [];
+    const seen = new Set<string>();
+    const add = (source: number, target: number, kind: "sub" | "mention") => {
+      const key = `${Math.min(source, target)}-${Math.max(source, target)}`;
+      if (source === target || !ids.has(target) || seen.has(key)) return;
+      seen.add(key);
+      edges.push({ source, target, kind });
+    };
+    for (const page of pages) if (page.parentId !== null && ids.has(page.parentId)) add(page.parentId, page.id, "sub");
+    for (const page of pages) {
+      if (page.type !== "TEXT") continue;
+      for (const match of page.text.matchAll(/\]\(\/document\/(\d+)\)|^::page\[(\d+)\]::/gm)) add(page.id, Number(match[1] ?? match[2]), "mention");
+    }
+    res.json({ nodes: pages.map(({ text: _text, ...page }) => page), edges });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /** Stars ({ favorite: true }) or unstars a page. */
 export const setFavorite = async (req: Request<Record<string, string>>, res: Response, next: NextFunction) => {
   try {
