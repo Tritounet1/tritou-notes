@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pastedLines } from "../utils/todoText";
+
+// To-do pages: a list you type straight into. Enter adds the next task, Backspace on an empty
+// one removes it, arrows move between tasks, ⌘/Ctrl+Enter checks one, Alt+↑/↓ moves it.
+// Stored as { todos: [...] } (same format as before, also read and written by the assistant).
 
 interface TodoItem {
   id: string;
@@ -8,343 +13,464 @@ interface TodoItem {
   createdAt: string;
 }
 
-interface TodoData {
-  todos: TodoItem[];
-}
-
 interface TodoEditorProps {
   data: string;
   onChange: (data: string) => void;
   readOnly?: boolean;
 }
 
-const generateId = () => Math.random().toString(36).substring(2, 9);
+const newTodo = (title = ""): TodoItem => ({
+  id: crypto.randomUUID().slice(0, 8),
+  title,
+  description: "",
+  completed: false,
+  createdAt: new Date().toISOString(),
+});
+
+const parseTodos = (data: string): TodoItem[] => {
+  try {
+    const parsed = data ? JSON.parse(data) : {};
+    return Array.isArray(parsed.todos)
+      ? parsed.todos.map((todo: Partial<TodoItem>) => ({ ...newTodo(), ...todo, title: String(todo.title ?? ""), description: String(todo.description ?? "") }))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const Check = ({ checked, label, disabled, onToggle }: { checked: boolean; label: string; disabled?: boolean; onToggle: () => void }) => (
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={checked}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onToggle}
+    className={`mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] transition ${checked ? "bg-ink text-neon" : "border-[1.5px] border-stone hover:border-ink"} ${disabled ? "cursor-default" : "cursor-pointer"}`}
+  >
+    {checked && (
+      <svg aria-hidden="true" className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="m5 12 5 5 9-10" />
+      </svg>
+    )}
+  </button>
+);
+
+/** A textarea that grows with its content (titles wrap instead of scrolling). */
+const AutoText = ({ value, className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; inputRef?: (element: HTMLTextAreaElement | null) => void }) => {
+  const { inputRef, ...rest } = props;
+  const element = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const textarea = element.current;
+    if (!textarea) return;
+    textarea.style.height = "0px";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      {...rest}
+      ref={(node) => {
+        element.current = node;
+        inputRef?.(node);
+      }}
+      value={value}
+      rows={1}
+      className={`block w-full resize-none overflow-hidden border-none bg-transparent p-0 outline-none ${className ?? ""}`}
+    />
+  );
+};
 
 export const TodoEditor = ({ data, onChange, readOnly = false }: TodoEditorProps) => {
-  const [todos, setTodos] = useState<TodoItem[]>(() => {
-    try {
-      const parsed: TodoData = data ? JSON.parse(data) : { todos: [] };
-      return parsed.todos || [];
-    } catch {
-      return [];
+  const [todos, setTodos] = useState<TodoItem[]>(() => parseTodos(data));
+  const [draft, setDraft] = useState("");
+  const [showDone, setShowDone] = useState(true);
+  const [notesOpen, setNotesOpen] = useState<Set<string>>(() => new Set());
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const titles = useRef(new Map<string, HTMLTextAreaElement>());
+  const notes = useRef(new Map<string, HTMLTextAreaElement>());
+  const draftInput = useRef<HTMLTextAreaElement | null>(null);
+  // Where the caret goes after the next render (a task just created, removed or reached).
+  /** `at` is "start", "end" or a caret offset. */
+  type FocusTarget = { id: string | "draft"; at: "start" | "end" | number; field?: "title" | "note" };
+  const pendingFocus = useRef<FocusTarget | null>(null);
+  const [, rerender] = useState(0);
+  const setFocus = (target: FocusTarget) => {
+    pendingFocus.current = target;
+    rerender((count) => count + 1);
+  };
+
+  const change = useRef(onChange);
+  useEffect(() => {
+    change.current = onChange;
+  }, [onChange]);
+  const first = useRef(true);
+  useEffect(() => {
+    // Only real edits are saved (not the initial parse).
+    if (first.current) {
+      first.current = false;
+      return;
     }
+    change.current(JSON.stringify({ todos }));
+  }, [todos]);
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    const element = target.id === "draft" ? draftInput.current : (target.field === "note" ? notes : titles).current.get(target.id);
+    if (!element) return;
+    element.focus();
+    const position = target.at === "start" ? 0 : target.at === "end" ? element.value.length : target.at;
+    element.setSelectionRange(position, position);
   });
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const active = todos.filter((todo) => !todo.completed);
+  const done = todos.filter((todo) => todo.completed);
+  /** Tasks in the order they are shown (the ones done last, when shown). */
+  const visible = showDone ? [...active, ...done] : active;
 
-  // Sync changes to parent
-  useEffect(() => {
-    const jsonData = JSON.stringify({ todos });
-    if (jsonData !== data) {
-      onChange(jsonData);
-    }
-  }, [todos, data, onChange]);
+  const update = (id: string, changes: Partial<TodoItem>) => setTodos((list) => list.map((todo) => (todo.id === id ? { ...todo, ...changes } : todo)));
 
-  const handleAddTodo = () => {
-    if (readOnly) return;
-    const newTodo: TodoItem = {
-      id: generateId(),
-      title: "",
-      description: "",
-      completed: false,
-      createdAt: new Date().toISOString(),
-    };
-    setTodos([...todos, newTodo]);
-    setEditingId(newTodo.id);
-    setEditTitle("");
-    setEditDescription("");
+  const insertAfter = (id: string | null, items: TodoItem[]) =>
+    setTodos((list) => {
+      if (id === null) return [...list, ...items];
+      const index = list.findIndex((todo) => todo.id === id);
+      return [...list.slice(0, index + 1), ...items, ...list.slice(index + 1)];
+    });
+
+  const remove = (id: string) => setTodos((list) => list.filter((todo) => todo.id !== id));
+
+  const toggle = (id: string) => setTodos((list) => list.map((todo) => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)));
+
+  /** Moves a task one place up or down among the tasks shown with it. */
+  const move = (id: string, direction: -1 | 1) =>
+    setTodos((list) => {
+      const todo = list.find((item) => item.id === id);
+      if (!todo) return list;
+      const siblings = list.filter((item) => item.completed === todo.completed);
+      const target = siblings[siblings.indexOf(todo) + direction];
+      if (!target) return list;
+      const next = [...list];
+      const [from, to] = [next.indexOf(todo), next.indexOf(target)];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+
+  const neighbour = (id: string, direction: -1 | 1) => visible[visible.findIndex((todo) => todo.id === id) + direction];
+
+  const addFromDraft = (text: string) => {
+    const lines = pastedLines(text);
+    if (!lines.length) return;
+    insertAfter(active.at(-1)?.id ?? null, lines.map((line) => newTodo(line)));
+    setDraft("");
+    setFocus({ id: "draft", at: "end" });
   };
 
-  const handleToggleComplete = (id: string) => {
-    if (readOnly) return;
-    setTodos(todos.map(todo =>
-      todo.id === id ? { ...todo, completed: !todo.completed } : todo
-    ));
-  };
-
-  const handleStartEdit = (todo: TodoItem) => {
-    if (readOnly) return;
-    setEditingId(todo.id);
-    setEditTitle(todo.title);
-    setEditDescription(todo.description);
-  };
-
-  const handleSaveEdit = () => {
-    if (!editingId) return;
-
-    // Si le titre est vide, supprimer la todo
-    if (!editTitle.trim()) {
-      setTodos(todos.filter(todo => todo.id !== editingId));
-    } else {
-      setTodos(todos.map(todo =>
-        todo.id === editingId
-          ? { ...todo, title: editTitle.trim(), description: editDescription.trim() }
-          : todo
-      ));
-    }
-    setEditingId(null);
-    setEditTitle("");
-    setEditDescription("");
-  };
-
-  const handleCancelEdit = () => {
-    // Si c'est une nouvelle todo sans titre, la supprimer
-    const todo = todos.find(t => t.id === editingId);
-    if (todo && !todo.title.trim()) {
-      setTodos(todos.filter(t => t.id !== editingId));
-    }
-    setEditingId(null);
-    setEditTitle("");
-    setEditDescription("");
-  };
-
-  const handleDeleteTodo = (id: string) => {
-    if (readOnly) return;
-    setTodos(todos.filter(todo => todo.id !== id));
-  };
-
-  const handleDragStart = (e: React.DragEvent, id: string) => {
-    setDraggingId(id);
-    e.dataTransfer.effectAllowed = "move";
-  };
-
-  const handleDragOver = (e: React.DragEvent, id: string) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (id !== draggingId) setDragOverId(id);
-  };
-
-  const handleDrop = (e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    if (!draggingId || draggingId === targetId) return;
-    const fromIndex = todos.findIndex((t) => t.id === draggingId);
-    const toIndex = todos.findIndex((t) => t.id === targetId);
-    const reordered = [...todos];
-    const [moved] = reordered.splice(fromIndex, 1);
-    reordered.splice(toIndex, 0, moved);
-    setTodos(reordered);
-    setDraggingId(null);
-    setDragOverId(null);
-  };
-
-  const handleDragEnd = () => {
-    setDraggingId(null);
-    setDragOverId(null);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSaveEdit();
-    } else if (e.key === "Escape") {
-      handleCancelEdit();
+  const onTitleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>, todo: TodoItem) => {
+    const input = event.currentTarget;
+    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+    const atEnd = input.selectionStart === input.value.length;
+    // ↑/↓ leave a one-line title right away; a wrapped one at its first / last character.
+    const oneLine = input.scrollHeight < parseFloat(getComputedStyle(input).lineHeight || "22") * 1.6;
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      // The task moves to the other section: the caret goes on to the next one.
+      event.preventDefault();
+      const next = neighbour(todo.id, 1) ?? neighbour(todo.id, -1);
+      toggle(todo.id);
+      setFocus(next && next.completed === todo.completed ? { id: next.id, at: "end" } : { id: "draft", at: "end" });
+    } else if (event.key === "Enter" && !event.shiftKey && !todo.title.trim() && !todo.description) {
+      // Enter on an empty task leaves the list (like an empty list item in Notion).
+      event.preventDefault();
+      remove(todo.id);
+      setFocus({ id: "draft", at: "end" });
+    } else if (event.key === "Enter" && event.shiftKey) {
+      // Shift+Enter: a note under the task.
+      event.preventDefault();
+      setNotesOpen((open) => new Set(open).add(todo.id));
+      setFocus({ id: todo.id, at: "end", field: "note" });
+    } else if (event.key === "Enter") {
+      // Enter splits the title at the caret into a new task below (like a list in Notion).
+      event.preventDefault();
+      const [before, after] = [input.value.slice(0, input.selectionStart), input.value.slice(input.selectionEnd)];
+      const created = newTodo(after.trim());
+      update(todo.id, { title: before.trimEnd() });
+      insertAfter(todo.id, [created]);
+      setFocus({ id: created.id, at: "start" });
+    } else if (event.key === "Backspace" && atStart && !todo.description) {
+      // Backspace at the start: merge into the task above (or remove an empty task).
+      const previous = neighbour(todo.id, -1);
+      if (!previous && todo.title) return;
+      event.preventDefault();
+      if (previous && previous.completed === todo.completed) {
+        update(previous.id, { title: previous.title + todo.title });
+        remove(todo.id);
+        setFocus({ id: previous.id, at: previous.title.length });
+      } else if (!todo.title) {
+        remove(todo.id);
+        setFocus(previous ? { id: previous.id, at: "end" } : { id: "draft", at: "end" });
+      }
+    } else if (event.key === "ArrowUp" && event.altKey) {
+      event.preventDefault();
+      move(todo.id, -1);
+      setFocus({ id: todo.id, at: "end" });
+    } else if (event.key === "ArrowDown" && event.altKey) {
+      event.preventDefault();
+      move(todo.id, 1);
+      setFocus({ id: todo.id, at: "end" });
+    } else if (event.key === "ArrowUp" && (atStart || oneLine)) {
+      const previous = neighbour(todo.id, -1);
+      if (previous) {
+        event.preventDefault();
+        setFocus({ id: previous.id, at: "end" });
+      }
+    } else if (event.key === "ArrowDown" && (atEnd || oneLine)) {
+      event.preventDefault();
+      const next = neighbour(todo.id, 1);
+      setFocus(next ? { id: next.id, at: "end" } : { id: "draft", at: "end" });
+    } else if (event.key === "Escape") {
+      input.blur();
     }
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+  const onTitlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>, todo: TodoItem) => {
+    const lines = pastedLines(event.clipboardData.getData("text/plain"));
+    if (lines.length < 2) return;
+    // Several lines pasted: one task each (the first one fills this task if it is empty).
+    event.preventDefault();
+    const empty = !todo.title.trim();
+    if (empty) update(todo.id, { title: lines[0] });
+    const created = (empty ? lines.slice(1) : lines).map((line) => newTodo(line));
+    insertAfter(todo.id, created);
+    if (created.length) setFocus({ id: created.at(-1)!.id, at: "end" });
+  };
+
+  /** An empty task left behind is removed (not while its note is being written). */
+  const onTitleBlur = (todo: TodoItem) => {
+    setTimeout(() => {
+      const focused = document.activeElement;
+      if (focused === notes.current.get(todo.id)) return;
+      setTodos((list) => list.filter((item) => item.id !== todo.id || item.title.trim() || item.description.trim()));
     });
   };
 
-  const completedCount = todos.filter(t => t.completed).length;
-  const totalCount = todos.length;
+  const renderTodo = (todo: TodoItem) => {
+    const isDragging = dragging === todo.id;
+    const showNote = Boolean(todo.description) || notesOpen.has(todo.id);
+    return (
+      <li
+        key={todo.id}
+        draggable={!readOnly}
+        onDragStart={(event) => {
+          // Dragging starts from the handle only: text stays selectable.
+          if (!(event.target as HTMLElement).closest("[data-drag-handle]")) {
+            event.preventDefault();
+            return;
+          }
+          setDragging(todo.id);
+          event.dataTransfer.effectAllowed = "move";
+        }}
+        onDragOver={(event) => {
+          if (!dragging) return;
+          event.preventDefault();
+          if (todo.id !== dragging) setDragOver(todo.id);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (dragging && dragging !== todo.id) {
+            setTodos((list) => {
+              const next = list.filter((item) => item.id !== dragging);
+              const moved = list.find((item) => item.id === dragging)!;
+              next.splice(next.findIndex((item) => item.id === todo.id) + (list.findIndex((item) => item.id === dragging) < list.findIndex((item) => item.id === todo.id) ? 1 : 0), 0, { ...moved, completed: todo.completed });
+              return next;
+            });
+          }
+          setDragging(null);
+          setDragOver(null);
+        }}
+        onDragEnd={() => {
+          setDragging(null);
+          setDragOver(null);
+        }}
+        className={`group relative flex items-start gap-2.5 rounded-xl px-2 py-1.5 transition ${isDragging ? "opacity-40" : ""} ${dragOver === todo.id ? "bg-indigo-tint" : "hover:bg-paper-soft focus-within:bg-paper-soft"}`}
+      >
+        {!readOnly && (
+          <span
+            data-drag-handle
+            aria-hidden="true"
+            title={`Déplacer · créée le ${formatDate(todo.createdAt)}`}
+            className="-ml-6 mt-[3px] flex h-[18px] w-4 shrink-0 cursor-grab items-center justify-center text-muted opacity-0 transition group-hover:opacity-100 active:cursor-grabbing"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="5.5" cy="3.5" r="1.2" /><circle cx="10.5" cy="3.5" r="1.2" /><circle cx="5.5" cy="8" r="1.2" /><circle cx="10.5" cy="8" r="1.2" /><circle cx="5.5" cy="12.5" r="1.2" /><circle cx="10.5" cy="12.5" r="1.2" />
+            </svg>
+          </span>
+        )}
+        <Check checked={todo.completed} label={todo.title || "Tâche sans titre"} disabled={readOnly} onToggle={() => toggle(todo.id)} />
+        <div className="min-w-0 flex-1">
+          {readOnly ? (
+            <p className={`leading-[1.5] ${todo.completed ? "text-muted line-through" : "text-ink"}`}>{todo.title || "Sans titre"}</p>
+          ) : (
+            <AutoText
+              inputRef={(element) => (element ? titles.current.set(todo.id, element) : titles.current.delete(todo.id))}
+              value={todo.title}
+              onChange={(event) => update(todo.id, { title: event.target.value.replace(/\n/g, " ") })}
+              onKeyDown={(event) => onTitleKeyDown(event, todo)}
+              onPaste={(event) => onTitlePaste(event, todo)}
+              onBlur={() => onTitleBlur(todo)}
+              placeholder="Tâche"
+              aria-label="Titre de la tâche"
+              className={`text-[15px] leading-[1.5] placeholder:text-muted/60 ${todo.completed ? "text-muted line-through" : "text-ink"}`}
+            />
+          )}
+          {showNote &&
+            (readOnly ? (
+              <p className="mt-0.5 text-sm whitespace-pre-wrap text-muted">{todo.description}</p>
+            ) : (
+              <AutoText
+                inputRef={(element) => (element ? notes.current.set(todo.id, element) : notes.current.delete(todo.id))}
+                value={todo.description}
+                onChange={(event) => update(todo.id, { description: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+                    // Enter goes back to the title; Shift+Enter adds a line to the note.
+                    event.preventDefault();
+                    setFocus({ id: todo.id, at: "end" });
+                  } else if (event.key === "Backspace" && !event.currentTarget.value) {
+                    event.preventDefault();
+                    setNotesOpen((open) => {
+                      const next = new Set(open);
+                      next.delete(todo.id);
+                      return next;
+                    });
+                    setFocus({ id: todo.id, at: "end" });
+                  }
+                }}
+                onBlur={() => onTitleBlur(todo)}
+                placeholder="Note…"
+                aria-label="Note de la tâche"
+                className="mt-0.5 text-sm leading-[1.5] text-muted placeholder:text-muted/50"
+              />
+            ))}
+        </div>
+        {!readOnly && (
+          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+            {!showNote && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotesOpen((open) => new Set(open).add(todo.id));
+                  setFocus({ id: todo.id, at: "end", field: "note" });
+                }}
+                title="Ajouter une note (Maj+Entrée)"
+                aria-label="Ajouter une note"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-chip hover:text-ink"
+              >
+                <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M4 12h10M4 18h7" /></svg>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => remove(todo.id)}
+              title="Supprimer"
+              aria-label="Supprimer la tâche"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-danger-tint hover:text-danger-ink"
+            >
+              <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </span>
+        )}
+      </li>
+    );
+  };
+
+  const total = todos.length;
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header avec stats */}
-      {totalCount > 0 && (
-        <div className="pb-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-[13px] text-muted">
-              {completedCount} / {totalCount} terminées
-            </span>
-            <div className="w-32 h-1.5 bg-chip rounded-full overflow-hidden">
-              <div
-                className="h-full bg-neon-dot rounded-full transition-all duration-300"
-                style={{ width: `${totalCount > 0 ? (completedCount / totalCount) * 100 : 0}%` }}
-              />
-            </div>
+    <div className="flex flex-col gap-3">
+      {total > 0 && (
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[13px] text-muted">{done.length} / {total} terminée{done.length > 1 ? "s" : ""}</span>
+          <div className="h-1.5 w-32 overflow-hidden rounded-full bg-chip">
+            <div className="h-full rounded-full bg-neon-dot transition-all duration-300" style={{ width: `${(done.length / total) * 100}%` }} />
           </div>
         </div>
       )}
 
-      {/* Liste des todos */}
-      <div className="flex-1 overflow-y-auto">
-        {todos.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full py-12 text-muted">
-            <svg aria-hidden="true" className="w-12 h-12 mb-3 text-line-strong" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
-            <p className="font-display text-lg font-semibold text-ink">Aucune tâche</p>
-            <p className="text-sm">Ajoutez votre première tâche ci-dessous.</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {todos.map((todo) => {
-              const isDragging = draggingId === todo.id;
-              const isDragOver = dragOverId === todo.id;
-              const canDrag = !readOnly && editingId !== todo.id;
+      <ul className="flex flex-col" aria-label="Tâches à faire">
+        {active.map(renderTodo)}
+      </ul>
 
-              return (
-                <div
-                  key={todo.id}
-                  draggable={canDrag}
-                  onDragStart={(e) => canDrag && handleDragStart(e, todo.id)}
-                  onDragOver={(e) => handleDragOver(e, todo.id)}
-                  onDrop={(e) => handleDrop(e, todo.id)}
-                  onDragEnd={handleDragEnd}
-                  className={`group bg-paper border rounded-2xl px-3.5 py-3 transition-all ${
-                    isDragging ? "opacity-40 scale-[0.98]" : ""
-                  } ${
-                    isDragOver && !isDragging
-                      ? "border-indigo ring-4 ring-indigo-tint"
-                      : todo.completed
-                        ? "border-line-soft bg-paper-warm"
-                        : "border-line hover:border-line-strong hover:bg-paper-warm"
-                  }`}
-                >
-                  {editingId === todo.id ? (
-                    // Mode edition
-                    <div className="flex flex-col gap-2">
-                      <input
-                        type="text"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Titre de la tâche…"
-                        aria-label="Titre de la tâche"
-                        className="input"
-                        autoFocus
-                      />
-                      <textarea
-                        value={editDescription}
-                        onChange={(e) => setEditDescription(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Description (optionnelle)…"
-                        aria-label="Description de la tâche"
-                        className="input py-2 resize-none"
-                        rows={2}
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={handleCancelEdit}
-                          className="btn-secondary min-h-9"
-                        >
-                          Annuler
-                        </button>
-                        <button
-                          onClick={handleSaveEdit}
-                          className="btn-primary min-h-9"
-                        >
-                          Enregistrer
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    // Mode affichage
-                    <div className="flex gap-3 items-start">
-                      {/* Poignée de déplacement */}
-                      {!readOnly && (
-                        <div
-                          className="flex-shrink-0 mt-1 text-muted opacity-0 group-hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing"
-                          title="Déplacer"
-                        >
-                          <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
-                            <circle cx="5.5" cy="3.5" r="1.2" />
-                            <circle cx="10.5" cy="3.5" r="1.2" />
-                            <circle cx="5.5" cy="8" r="1.2" />
-                            <circle cx="10.5" cy="8" r="1.2" />
-                            <circle cx="5.5" cy="12.5" r="1.2" />
-                            <circle cx="10.5" cy="12.5" r="1.2" />
-                          </svg>
-                        </div>
-                      )}
-
-                      {/* Checkbox */}
-                      <button
-                        onClick={() => handleToggleComplete(todo.id)}
-                        disabled={readOnly}
-                        role="checkbox"
-                        aria-checked={todo.completed}
-                        aria-label={todo.title || "Sans titre"}
-                        className={`flex-shrink-0 w-[18px] h-[18px] mt-[3px] rounded-[6px] flex items-center justify-center transition ${
-                          todo.completed
-                            ? "bg-ink text-neon"
-                            : "border-[1.5px] border-stone hover:border-ink"
-                        } ${readOnly ? "cursor-default" : "cursor-pointer"}`}
-                      >
-                        {todo.completed && (
-                          <svg aria-hidden="true" className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="m5 12 5 5 9-10" />
-                          </svg>
-                        )}
-                      </button>
-
-                      {/* Contenu */}
-                      <div
-                        className={`flex-1 min-w-0 ${!readOnly ? "cursor-pointer" : ""}`}
-                        onClick={() => !readOnly && handleStartEdit(todo)}
-                      >
-                        <p className={`font-medium leading-snug ${todo.completed ? "text-muted line-through" : "text-ink"}`}>
-                          {todo.title || "Sans titre"}
-                        </p>
-                        {todo.description && (
-                          <p className={`text-sm mt-1 ${todo.completed ? "text-muted" : "text-ink-2"}`}>
-                            {todo.description}
-                          </p>
-                        )}
-                        <p className="font-mono text-[11px] text-muted mt-1.5">
-                          Créé le {formatDate(todo.createdAt)}
-                        </p>
-                      </div>
-
-                      {/* Supprimer */}
-                      {!readOnly && (
-                        <button
-                          onClick={() => handleDeleteTodo(todo.id)}
-                          className="flex-shrink-0 w-8 h-8 -my-1 flex items-center justify-center rounded-lg text-muted hover:bg-danger-tint hover:text-danger-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition"
-                          title="Supprimer"
-                          aria-label="Supprimer la tâche"
-                        >
-                          <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Bouton ajouter */}
       {!readOnly && (
-        <div className="pt-3">
-          <button
-            onClick={handleAddTodo}
-            className="w-full py-3 border-[1.5px] border-dashed border-line-strong rounded-2xl text-muted hover:border-indigo hover:text-indigo-ink hover:bg-indigo-tint/50 transition-all flex items-center justify-center gap-2 group cursor-pointer"
-          >
-            <div className="w-7 h-7 rounded-[9px] bg-chip group-hover:bg-indigo group-hover:text-white flex items-center justify-center transition">
-              <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 4v16m8-8H4" />
-              </svg>
-            </div>
-            <span className="font-medium">Ajouter une tâche</span>
-          </button>
+        <div className="flex items-start gap-2.5 rounded-xl px-2 py-1.5 focus-within:bg-paper-soft">
+          <span aria-hidden="true" className="mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border-[1.5px] border-dashed border-stone text-muted">
+            <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeWidth={2.5} d="M12 5v14m7-7H5" /></svg>
+          </span>
+          <AutoText
+            inputRef={(element) => (draftInput.current = element)}
+            value={draft}
+            autoFocus={total === 0}
+            onChange={(event) => setDraft(event.target.value.replace(/\n/g, " "))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                addFromDraft(draft);
+              } else if (event.key === "ArrowUp" && active.length) {
+                event.preventDefault();
+                setFocus({ id: active.at(-1)!.id, at: "end" });
+              } else if (event.key === "Escape") {
+                event.currentTarget.blur();
+              }
+            }}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text/plain");
+              if (pastedLines(text).length < 2) return;
+              event.preventDefault();
+              addFromDraft(text);
+            }}
+            placeholder={total ? "Ajouter une tâche…" : "Écrivez votre première tâche puis Entrée (collez une liste pour en ajouter plusieurs)"}
+            aria-label="Nouvelle tâche"
+            className="text-[15px] leading-[1.5] text-ink placeholder:text-muted/70"
+          />
         </div>
+      )}
+
+      {readOnly && total === 0 && <p className="py-6 text-center text-muted">Aucune tâche.</p>}
+
+      {done.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => setShowDone((shown) => !shown)}
+            aria-expanded={showDone}
+            className="flex cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 py-1 text-[13px] font-medium text-muted hover:bg-chip hover:text-ink"
+          >
+            <svg aria-hidden="true" className={`h-3.5 w-3.5 transition ${showDone ? "rotate-90" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+            Terminées ({done.length})
+          </button>
+          {showDone && (
+            <>
+              <ul className="flex flex-col" aria-label="Tâches terminées">{done.map(renderTodo)}</ul>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => setTodos((list) => list.filter((todo) => !todo.completed))}
+                  className="cursor-pointer self-start rounded-lg px-2 py-1 text-xs text-muted hover:bg-danger-tint hover:text-danger-ink"
+                >
+                  Supprimer les tâches terminées
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {!readOnly && total > 0 && (
+        <p className="px-2 text-xs text-muted/80">
+          Entrée : nouvelle tâche · Maj+Entrée : note · ⌘/Ctrl+Entrée : cocher · Alt+↑/↓ : déplacer · ↑/↓ : naviguer
+        </p>
       )}
     </div>
   );

@@ -5,33 +5,43 @@
 ```mermaid
 flowchart TD
     Page["DocumentPage : chargement par identifiant"] --> Type{"Document.type"}
-    Type -->|TEXT| Segments["Segments de texte, code, liens, images et planificateurs"]
+    Type -->|TEXT| Editor["TextDocumentEditor (TipTap) : Markdown ⇄ document"]
     Type -->|EXCEL| Sheet["SpreadsheetEditor"]
     Type -->|TODO| Todo["TodoEditor"]
-    Segments --> Markdown["Rendu Markdown / édition du texte"]
-    Segments --> Images["ImageBlock : largeur et légende"]
-    Images --> Save
-    Segments --> Links["WebLinkBlock : URL, embed ou aperçu"]
-    Links --> Save
-    Segments --> Code["CodeBlock : CodeMirror et choix du langage"]
-    Code --> Save
-    Segments --> Scheduler["SchedulerBlock"]
+    Editor --> Embeds["embedBlock : ::scheduler / ::page / ::link / ::image"]
+    Embeds --> Images["ImageBlock : largeur et légende"]
+    Embeds --> Links["WebLinkBlock : URL, embed ou aperçu"]
+    Embeds --> SubPage["SubPageBlock"]
+    Embeds --> Scheduler["SchedulerBlock"]
     Scheduler --> Preview["GET /api/scraping-schedulers/:id/preview"]
-    Preview --> Template{"Template du scraper présent ?"}
-    Template -->|Oui| Render["ScraperTemplateRenderer"]
-    Template -->|Non| Table["Conversion JSON vers tableau Markdown"]
-    Markdown --> Save["Sauvegarde via API"]
+    Preview --> Display["SchedulerDisplayRenderer : affichage du planificateur, sinon template du scraper, sinon deviné"]
+    Editor --> Code["codeFence : CodeBlock (CodeMirror)"]
+    Editor --> Save["Sauvegarde via API (Markdown)"]
     Sheet --> Save
     Todo --> Save
 ```
 
-Les trois formats sont stockés dans le champ `Document.text`. Un bloc planificateur est sérialisé sous la forme `::scheduler[42]::` au milieu du texte. `SchedulerBlock` charge son aperçu au montage et quand son identifiant change ; il n’effectue pas de rafraîchissement périodique.
+Les trois formats sont stockés dans le champ `Document.text`. Les pages texte restent en Markdown (GFM) : l’assistant, le serveur MCP, la recherche et l’historique le lisent directement.
+
+## Éditeur des pages texte
+
+`app/src/editor/` contient un éditeur WYSIWYG basé sur TipTap (ProseMirror) : le texte s’affiche mis en forme pendant la frappe, sans bascule entre Markdown brut et rendu. `markdownNodes.ts` définit le schéma et sa correspondance Markdown (`@tiptap/markdown`) : titres, listes, listes de tâches, citations, séparateurs, tableaux, images Markdown, liens, gras / italique / barré / code. Les blocs de l’app sont des nœuds atomiques (`embedBlock`, `codeFence`) affichés avec les composants existants (`nodeViews.tsx`) ; une ligne `::scheduler[id]::`, `::page[id]::`, `::link[…]::` ou `::image[…]::` est conservée telle quelle, un marqueur au milieu d’une ligne reste du texte.
+
+- Raccourcis Markdown pendant la frappe : `# ` à `### `, `- `, `1. `, `[] ` (case à cocher), `> `, `---`, ` ``` ` (bloc de code), `**gras**`, `*italique*`, `` `code` ``. Tab / Maj+Tab indentent les listes.
+- Sélectionner du texte affiche une barre de mise en forme (gras, italique, barré, code, lien, titres, liste de tâches). ⌘/Ctrl+clic ouvre un lien pendant l’édition.
+- Entrée dans le titre (ou ↓) passe au contenu ; Échap ou ⌘/Ctrl+Entrée dans un bloc de code reprend l’écriture en dessous.
+- Coller ou déposer des images ouvre l’envoi d’images à cet endroit ; une URL collée sur une ligne vide devient un bloc lien.
+- La page n’est enregistrée que sur une vraie modification : la normalisation du Markdown à l’ouverture (espacement, échappements) n’est écrite qu’à la première modification, et jamais pour un lecteur.
+
+`&`, `<` et `>` restent lisibles dans le Markdown enregistré sauf quand ils formeraient une entité ou une balise HTML. Le HTML brut n’est pas conservé (il était déjà ignoré à l’affichage).
 
 ## Blocs de code
 
-La commande `/code` insère un bloc dédié, éditable avec CodeMirror. La barre d’outils en haut à droite propose un langage, la copie de tout le contenu et un menu de suppression. Le langage est enregistré dans la clôture Markdown, par exemple ` ```python `. La coloration est chargée à la demande ; les blocs sans langage restent en texte brut. Les lecteurs peuvent copier le code, mais ne peuvent pas le modifier.
+La commande `/code` (ou ` ``` ` en début de ligne) insère un bloc dédié, éditable avec CodeMirror. La barre d’outils en haut à droite propose un langage, la copie de tout le contenu et un menu de suppression. Le langage est enregistré dans la clôture Markdown, par exemple ` ```python `. La coloration est chargée à la demande ; les blocs sans langage restent en texte brut. Les lecteurs peuvent copier le code, mais ne peuvent pas le modifier. La clôture est allongée si le contenu contient lui-même une ligne de triples accents graves.
 
-`utils/documentSegments.ts` sépare les blocs clôturés du texte et des planificateurs. Les marqueurs `::scheduler[id]::` dans le code restent littéraux. Les clôtures sont allongées si le contenu contient lui-même une ligne de triples accents graves.
+## Listes de tâches (pages TODO)
+
+`components/TodoEditor.tsx` se remplit au clavier : la ligne « Ajouter une tâche… » garde le focus après Entrée, et coller plusieurs lignes crée une tâche par ligne (puces et cases retirées). Dans une tâche : Entrée la coupe en deux au curseur, Entrée sur une tâche vide en sort, Retour arrière au début la fusionne avec la précédente, ↑/↓ passent d’une tâche à l’autre, Alt+↑/↓ la déplacent, ⌘/Ctrl+Entrée la coche, Maj+Entrée ajoute une note. Les tâches terminées sont regroupées dans une section repliable, avec un bouton pour les supprimer ; une tâche laissée vide disparaît. Le format enregistré ne change pas (`{ todos: [{ id, title, description, completed, createdAt }] }`, aussi lu et écrit par l’outil `update_todos`).
 
 ## Liens web
 
@@ -76,6 +86,6 @@ Le panneau « Assistant » (et la page `/assistant` pour les conversations globa
 
 ## Commandes de l’éditeur
 
-`app/src/commands.ts` définit `/page`, `/image`, `/image-ia`, `/planificateur`, `/scrape`, `/date`, `/time`, `/divider`, `/code`, `/quote`, `/list` et `/checkbox`. `/page` crée une sous-page ; `/image`, `/image-ia`, `/planificateur` et `/scrape` ouvrent une fenêtre de sélection ou de saisie ; les autres insèrent du texte. `/scrape` crée une instance, interroge son statut périodiquement et exploite le résultat.
+Taper `/` ouvre un menu filtré par la suite de la saisie (sans tenir compte des accents ; les anciens noms comme `/checkbox`, `/divider` ou `/planificateur` fonctionnent toujours), défini dans `app/src/editor/slashCommands.ts`. Blocs : texte, titres 1 à 3, liste de tâches, liste à puces, liste numérotée, citation, séparateur, code, tableau. Insertions : sous-page (créée puis ouverte), image, image IA (avec `useAiChatBot`), planificateur, scrape d’une URL, date et heure. `/scrape` insère une ligne d’attente, crée une instance, interroge son statut périodiquement et remplace la ligne par le résultat.
 
-Sources : [page document](../../../app/src/DocumentPage.tsx), [bloc de code](../../../app/src/components/CodeBlock.tsx), [segments](../../../app/src/utils/documentSegments.ts), [commandes](../../../app/src/commands.ts), [temporisation](../../../app/src/hooks/useDebounce.ts), [bloc planificateur](../../../app/src/components/SchedulerBlock.tsx), [contrôleur document](../../../api/src/controllers/documentController.ts).
+Sources : [page document](../../../app/src/DocumentPage.tsx), [éditeur](../../../app/src/editor/TextDocumentEditor.tsx), [schéma Markdown](../../../app/src/editor/markdownNodes.ts), [commandes](../../../app/src/editor/slashCommands.ts), [bloc de code](../../../app/src/components/CodeBlock.tsx), [to-do](../../../app/src/components/TodoEditor.tsx), [temporisation](../../../app/src/hooks/useDebounce.ts), [bloc planificateur](../../../app/src/components/SchedulerBlock.tsx), [contrôleur document](../../../api/src/controllers/documentController.ts).
