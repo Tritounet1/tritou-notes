@@ -52,8 +52,13 @@ export const toNumber = (value: unknown): number => {
 };
 
 /** A readable name for an item (its title, name… or the scraped URL). */
+const LABEL_KEYS = ["title", "name", "titre", "nom", "label", "product", "produit", "ville", "city", "lieu", "location", "symbol", "ticker"];
+
 export const itemLabel = (item: ScrapedItem) =>
-  textOf(item.title ?? item.name ?? item.titre ?? item.nom ?? item.label) || item._url;
+  LABEL_KEYS.map((key) => textOf(item[key])).find(Boolean) ||
+  // Else the first short text of the item that is not a link ("Lyon" for { ville, temperature }).
+  Object.entries(item).map(([key, value]) => (key.startsWith("_") || typeof value !== "string" ? "" : textOf(value))).find((text) => text && text.length <= 60 && !/^(https?:)?\/\//.test(text) && !Number.isFinite(toNumber(text))) ||
+  item._url;
 
 /** A stable key for an item across runs: its own link or title, else its position on its page. */
 export const itemKey = (item: ScrapedItem, index: number) =>

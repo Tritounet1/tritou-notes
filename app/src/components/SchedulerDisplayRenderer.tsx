@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
+import { HistoryChart, Sparkline } from "./HistoryChart";
 import type { DisplayBlock, DisplayTone, SchedulerDisplay, SchedulerSource } from "../types/schedulerDisplay";
 import {
   blockText,
@@ -7,10 +8,15 @@ import {
   groupItems,
   imageUrl,
   safeUrl,
+  seriesOf,
   tagsOf,
   valueAt,
   type DisplayItem,
+  type Series,
 } from "../utils/schedulerDisplay";
+
+/** History of the trend blocks' fields: field → item key → points. */
+const TrendContext = createContext<Map<string, Map<string, Series["points"]>>>(new Map());
 
 // Renders a scheduler's results with its display configuration (see utils/schedulerDisplay).
 // Everything scraped is rendered as text; links and images only accept http(s) URLs.
@@ -136,6 +142,9 @@ const BlockView = ({ block, item, onDark = false }: { block: DisplayBlock; item:
         </span>
       );
     }
+    case "trend": {
+      return <TrendView field={block.field ?? ""} itemKey={item._key ?? ""} label={block.label} />;
+    }
     case "tags": {
       const tags = tagsOf(value);
       if (!tags.length) return null;
@@ -150,6 +159,11 @@ const BlockView = ({ block, item, onDark = false }: { block: DisplayBlock; item:
     default:
       return null;
   }
+};
+
+const TrendView = ({ field, itemKey, label }: { field: string; itemKey: string; label?: string }) => {
+  const points = useContext(TrendContext).get(field)?.get(itemKey);
+  return points ? <Sparkline points={points} label={label ?? field} /> : null;
 };
 
 const Card = ({ blocks, item }: { blocks: DisplayBlock[]; item: DisplayItem }) => (
@@ -298,15 +312,24 @@ interface SchedulerDisplayRendererProps {
 }
 
 export const SchedulerDisplayRenderer = ({ display, sources }: SchedulerDisplayRendererProps) => {
+  const trends = useMemo(() => {
+    const fields = display.blocks.filter((block) => block.type === "trend" && block.field).map((block) => block.field!);
+    return new Map(fields.map((field) => [field, new Map(seriesOf(sources, field).map((series) => [series.key, series.points]))]));
+  }, [display, sources]);
+  if (display.layout === "chart" && display.chart) {
+    return <HistoryChart series={seriesOf(sources, display.chart.field)} label={display.chart.label ?? display.chart.field} />;
+  }
   const groups = groupItems(sources, display);
   if (groups.every((group) => group.items.length === 0)) {
     return <p className="px-3.5 py-4 text-muted">Aucun élément à afficher{display.items ? ` (chemin « ${display.items} » vide ?)` : ""}.</p>;
   }
   return (
-    <div className="@container">
-      {groups.map((group, index) => (
-        <Group key={group.url || index} display={display} url={group.url} items={group.items} />
-      ))}
-    </div>
+    <TrendContext.Provider value={trends}>
+      <div className="@container">
+        {groups.map((group, index) => (
+          <Group key={group.url || index} display={display} url={group.url} items={group.items} />
+        ))}
+      </div>
+    </TrendContext.Provider>
   );
 };

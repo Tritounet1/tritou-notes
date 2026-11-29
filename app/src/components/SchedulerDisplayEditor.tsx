@@ -12,11 +12,12 @@ const LAYOUTS: { value: DisplayLayout; label: string }[] = [
   { value: "gallery", label: "Galerie" },
   { value: "list", label: "Liste" },
   { value: "table", label: "Tableau" },
+  { value: "chart", label: "Courbe" },
 ];
 
 const LAYOUT_VALUES = new Set<string>(LAYOUTS.map((layout) => layout.value));
 
-const DISPLAY_KEYS = ["layout", "columns", "items", "group_by_url", "sort", "limit", "blocks"];
+const DISPLAY_KEYS = ["layout", "chart", "columns", "items", "group_by_url", "sort", "limit", "blocks"];
 const BLOCK_KEYS = ["type", "field", "template", "label", "link", "tone", "currency", "lines", "aspect"];
 
 /** Copy with its keys in a readable order (PostgreSQL stores JSON keys in its own order). */
@@ -24,7 +25,7 @@ const ordered = <T extends object>(value: T, keys: string[]): T =>
   Object.fromEntries([...keys.filter((key) => key in value), ...Object.keys(value).filter((key) => !keys.includes(key))].map((key) => [key, value[key as keyof T]])) as T;
 
 const format = (display: SchedulerDisplay | null) =>
-  display ? JSON.stringify(ordered({ ...display, blocks: display.blocks.map((block) => ordered(block, BLOCK_KEYS)) }, DISPLAY_KEYS), null, 2) : "";
+  display ? JSON.stringify(ordered({ ...display, blocks: (display.blocks ?? []).map((block) => ordered(block, BLOCK_KEYS)) }, DISPLAY_KEYS), null, 2) : "";
 
 /** The draft as a display, or an error message (the API does the full validation). */
 const parseDraft = (draft: string): { display: SchedulerDisplay | null; error: string } => {
@@ -32,8 +33,12 @@ const parseDraft = (draft: string): { display: SchedulerDisplay | null; error: s
   try {
     const value = JSON.parse(draft);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return { display: null, error: "Un objet { layout, blocks } est attendu." };
+    if (value.layout === "chart") {
+      if (typeof value.chart?.field !== "string" || !value.chart.field) return { display: null, error: "« chart » doit indiquer le champ à tracer : { \"field\": \"price\" }." };
+      return { display: { blocks: [], ...value }, error: "" };
+    }
     if (!Array.isArray(value.blocks) || value.blocks.length === 0) return { display: null, error: "« blocks » doit lister au moins un bloc." };
-    if (value.layout !== undefined && !LAYOUT_VALUES.has(value.layout)) return { display: null, error: "« layout » doit valoir cards, gallery, list ou table." };
+    if (value.layout !== undefined && !LAYOUT_VALUES.has(value.layout)) return { display: null, error: "« layout » doit valoir cards, gallery, list, table ou chart." };
     return { display: { layout: "cards", ...value }, error: "" };
   } catch (error) {
     return { display: null, error: `JSON invalide : ${(error as Error).message}` };
@@ -77,7 +82,9 @@ export const SchedulerDisplayEditor = ({ schedulerId }: SchedulerDisplayEditorPr
   const saved = format(preview?.display ?? null);
 
   const setLayout = (layout: DisplayLayout) => {
-    setDraft(format({ ...shown, layout }));
+    // The chart needs a numeric field: the first price-like (or price) block's field.
+    const field = shown.chart?.field ?? shown.blocks.find((block) => block.type === "price" || block.type === "trend")?.field ?? "price";
+    setDraft(format({ ...shown, layout, ...(layout === "chart" && { chart: { field } }) }));
     setMessage(null);
   };
 

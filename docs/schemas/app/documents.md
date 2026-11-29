@@ -21,7 +21,7 @@ flowchart TD
     Todo --> Save
 ```
 
-Les trois formats sont stockés dans le champ `Document.text`. Un bloc planificateur lit ses données via la page qui l’affiche (`GET /api/documents/:id/schedulers/:schedulerId`) : tout lecteur de la page les voit, y compris sans compte sur une page publique, à condition que la page contienne bien `::scheduler[id]::` ; ni les réglages du planificateur ni le détail des erreurs ne sont exposés aux lecteurs non connectés. Les pages texte restent en Markdown (GFM) : l’assistant, le serveur MCP, la recherche et l’historique le lisent directement.
+Les trois formats sont stockés dans le champ `Document.text`. Un bloc planificateur lit ses données via la page qui l’affiche (`GET /api/documents/:id/schedulers/:schedulerId`) : tout lecteur de la page les voit, y compris sans compte sur une page publique, à condition que la page contienne bien `::scheduler[id]::` ; ni les réglages du planificateur ni le détail des erreurs ne sont exposés aux lecteurs non connectés. La mise en page `chart` trace l’évolution d’un champ numérique (une courbe par élément, 8 au plus, infobulle et vue tableau) et le bloc `trend` ajoute une mini-courbe avec la variation dans les cartes : l’API joint alors à chaque URL les valeurs de ce champ aux 90 derniers relevés (`InstanceScrapeHistory`, daté du moment du scrape). Les pages texte restent en Markdown (GFM) : l’assistant, le serveur MCP, la recherche et l’historique le lisent directement.
 
 ## Éditeur des pages texte
 

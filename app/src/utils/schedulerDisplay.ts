@@ -4,7 +4,8 @@ import type { DisplayBlock, SchedulerDisplay, SchedulerSource } from "../types/s
 // Turns scheduler results into the items a display renders. Scraped data is untrusted: values
 // are only ever rendered as text, and URLs are kept only when they resolve to http(s).
 
-export type DisplayItem = Record<string, unknown> & { _url: string };
+/** `_url`: the scraped page; `_key`: the item's identity across runs (history, trends). */
+export type DisplayItem = Record<string, unknown> & { _url: string; _key?: string };
 
 interface DisplayGroup {
   url: string;
@@ -35,7 +36,10 @@ export const itemsOf = (result: unknown, url: string, itemsPath?: string): Displ
     if (numeric.length > 0) base = numeric.map((key) => (base as Record<string, unknown>)[key]);
   }
   const list = Array.isArray(base) ? base : base === null || base === undefined ? [] : [base];
-  return list.map((entry) => (isObject(entry) ? { ...entry, _url: url } : { value: entry, _url: url }));
+  return list.map((entry, index) => {
+    const item: DisplayItem = isObject(entry) ? { ...entry, _url: url } : { value: entry, _url: url };
+    return { ...item, _key: itemKey(item, index) };
+  });
 };
 
 /** Text for a scalar, or "" for nothing worth showing (objects included). */
@@ -168,7 +172,7 @@ const KEY_HINTS: [DisplayBlock["type"], RegExp][] = [
 
 /** Without any configuration: cards when the items look like products / articles, else a table. */
 export const guessDisplay = (items: DisplayItem[]): SchedulerDisplay => {
-  const keys = [...new Set(items.slice(0, 20).flatMap((item) => Object.keys(item)))].filter((key) => key !== "_url");
+  const keys = [...new Set(items.slice(0, 20).flatMap((item) => Object.keys(item)))].filter((key) => key !== "_url" && key !== "_key");
   const pick = (type: DisplayBlock["type"]) => keys.find((key) => KEY_HINTS.some(([hint, pattern]) => hint === type && pattern.test(key)));
   const [image, title, price, text, date, link] = (["image", "title", "price", "text", "date", "link"] as const).map(pick);
   const url = link ?? keys.find((key) => /^url$/i.test(key));
@@ -183,4 +187,42 @@ export const guessDisplay = (items: DisplayItem[]): SchedulerDisplay => {
   }
   const scalar = keys.filter((key) => items.some((item) => textOf(item[key]) !== "" && !isObject(item[key]))).slice(0, 8);
   return { layout: "table", blocks: (scalar.length ? scalar : ["value"]).map((key) => ({ type: /^(url|link|href)$/i.test(key) ? "link" : "text", field: key, label: key })) };
+};
+
+/** Same key as the API (api/src/utils/scrapeItems.ts): an item's identity across runs. */
+export const itemKey = (item: DisplayItem, index: number) =>
+  `${item._url}#${textOf(item.url ?? item.href ?? item.link ?? item.lien) || textOf(item.title ?? item.name ?? item.titre ?? item.nom) || index}`;
+
+export interface Series {
+  key: string;
+  label: string;
+  points: { t: number; v: number }[];
+}
+
+/** One series per item over the runs of every URL, for `field` (items without numbers dropped). */
+export const seriesOf = (sources: SchedulerSource[], field: string): Series[] => {
+  const byKey = new Map<string, Series>();
+  for (const source of sources) {
+    for (const point of source.history ?? []) {
+      const t = new Date(point.at).getTime();
+      for (const item of point.items) {
+        const v = item.values[field];
+        if (v === null || v === undefined || !Number.isFinite(v)) continue;
+        let series = byKey.get(item.key);
+        if (!series) byKey.set(item.key, (series = { key: item.key, label: item.label, points: [] }));
+        series.label = item.label;
+        series.points.push({ t, v });
+      }
+    }
+  }
+  return [...byKey.values()].filter((series) => series.points.length > 0).map((series) => ({ ...series, points: series.points.sort((a, b) => a.t - b.t) }));
+};
+
+/** A number in French (2 decimals at most). */
+export const formatNumber = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+
+/** Change between the first and last points, in percent (null without two points or from 0). */
+export const changePercent = (points: { v: number }[]) => {
+  if (points.length < 2 || points[0].v === 0) return null;
+  return ((points[points.length - 1].v - points[0].v) / Math.abs(points[0].v)) * 100;
 };

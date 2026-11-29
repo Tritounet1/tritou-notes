@@ -59,3 +59,14 @@ describe("scheduler display validation", () => {
     expect(error.message).toContain(message);
   });
 });
+
+describe("chart display", () => {
+  it("accepts a chart layout without blocks and trend blocks", () => {
+    expect(parseSchedulerDisplay({ layout: "chart", chart: { field: "price", label: "Prix" } })).toEqual({ layout: "chart", chart: { field: "price", label: "Prix" }, blocks: [] });
+    expect(parseSchedulerDisplay({ blocks: [{ type: "title", field: "name" }, { type: "trend", field: "price" }] })?.blocks[1]).toEqual({ type: "trend", field: "price" });
+  });
+  it("requires the plotted field", () => {
+    expect(() => parseSchedulerDisplay({ layout: "chart" })).toThrow("« chart »");
+    expect(() => parseSchedulerDisplay({ blocks: [{ type: "trend", template: "{{price}}" }] })).toThrow("template ne s’applique pas");
+  });
+});

@@ -2,6 +2,7 @@ import { prisma } from "../config/prismaClient";
 import { Prisma } from "../generated/prisma/client";
 import { isScrapeResult } from "../utils/scrapeResult";
 import { parseSchedulerDisplay } from "../utils/schedulerDisplay";
+import { itemKey, itemLabel, itemsOf, textOf, toNumber, valueAt } from "../utils/scrapeItems";
 import { nextCronRun, parseCron, SCHEDULER_TIMEZONE } from "../utils/cronSchedule";
 import { scrapeQueue } from "../config/queue";
 import { httpError, notFound } from "../utils/httpError";
@@ -156,8 +157,49 @@ export const schedulerPreview = async (id: number) => {
     status: scheduler.status,
     last_run_at: scheduler.last_run_at,
     display: scheduler.display,
-    sources,
+    sources: await withHistory(sources, scheduler.display),
   };
+};
+
+/** Past runs sent for charts: enough for a few months of daily runs. */
+const HISTORY_POINTS = 90;
+
+/** Numeric fields a display plots over time (chart layout, trend blocks). */
+const historyFields = (display: unknown): string[] => {
+  if (typeof display !== "object" || display === null) return [];
+  const { chart, blocks } = display as { chart?: { field?: string }; blocks?: { type?: string; field?: string }[] };
+  return [...new Set([chart?.field, ...(blocks ?? []).filter((block) => block.type === "trend").map((block) => block.field)].filter((field): field is string => Boolean(field)))];
+};
+
+/**
+ * Adds to each URL the values of the plotted fields at each past run (oldest first, the
+ * current result last), reduced to what the chart needs: never the whole past results.
+ */
+const withHistory = async <S extends { instanceId: number; url: string; result: Prisma.JsonValue | null; scraped_at: Date | null }>(sources: S[], display: unknown) => {
+  const fields = historyFields(display);
+  if (!fields.length) return sources;
+  const { items: itemsPath, chart } = display as { items?: string; chart?: { series?: string } };
+  const reduce = (result: unknown, url: string) =>
+    itemsOf(result, url, itemsPath).map((item, index) => ({
+      key: itemKey(item, index),
+      label: (chart?.series && textOf(valueAt(item, chart.series))) || itemLabel(item),
+      values: Object.fromEntries(fields.map((field) => {
+        const number = toNumber(valueAt(item, field));
+        return [field, Number.isFinite(number) ? number : null];
+      })),
+    }));
+  return Promise.all(sources.map(async (source) => {
+    const past = await prisma.instanceScrapeHistory.findMany({
+      where: { instanceScrapeId: source.instanceId, status: "FINISHED" },
+      orderBy: { created_at: "desc" },
+      take: HISTORY_POINTS,
+      select: { created_at: true, response: true },
+    });
+    const points = past.reverse().map((row) => ({ at: row.created_at, items: reduce(row.response, source.url) }));
+    // A failing URL shows its last archived result, already the last past point.
+    if (source.result !== null && source.scraped_at && points[points.length - 1]?.at.getTime() !== source.scraped_at.getTime()) points.push({ at: source.scraped_at, items: reduce(source.result, source.url) });
+    return { ...source, history: points };
+  }));
 };
 
 /** Deletes a scheduler and its repeatable job (its URLs stay as standalone instances). */

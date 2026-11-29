@@ -130,7 +130,7 @@ const scrapePage = async (url: string, code: string, renderJs: boolean, onLaunch
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-type InstanceRow = { id: number; url: string; response: Prisma.JsonValue | null };
+type InstanceRow = { id: number; url: string; response: Prisma.JsonValue | null; last_update?: Date };
 
 /** Moves the current result to the history before it is replaced (errors are archived when they happen). */
 const archiveResult = async (instance: InstanceRow, schedulerId: number | null) => {
@@ -142,6 +142,8 @@ const archiveResult = async (instance: InstanceRow, schedulerId: number | null) 
       status: "FINISHED",
       instanceScrapeId: instance.id,
       scrapingSchedulerId: schedulerId,
+      // Dated when it was scraped (not when it is replaced): history charts plot it there.
+      ...(instance.last_update && { created_at: instance.last_update }),
     },
   });
 };

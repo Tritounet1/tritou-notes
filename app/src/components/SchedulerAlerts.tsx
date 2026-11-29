@@ -43,7 +43,7 @@ export const SchedulerAlerts = ({ schedulerId }: { schedulerId: number }) => {
         for (const source of preview.sources) {
           if (source.result === null) continue;
           for (const item of itemsOf(source.result, source.url, preview.display?.items).slice(0, 30)) {
-            for (const [key, value] of Object.entries(item)) if (key !== "_url" && key !== "url" && (typeof value === "string" || typeof value === "number")) keys.add(key);
+            for (const [key, value] of Object.entries(item)) if (key !== "_url" && key !== "_key" && key !== "url" && (typeof value === "string" || typeof value === "number")) keys.add(key);
           }
         }
         setFields([...keys]);

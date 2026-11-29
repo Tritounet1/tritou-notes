@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SchedulerSource } from "../types/schedulerDisplay";
-import { blockText, displayFromTemplate, formatPrice, groupItems, guessDisplay, imageUrl, itemsOf, safeUrl, tagsOf, toNumber, valueAt } from "./schedulerDisplay";
+import { blockText, changePercent, displayFromTemplate, seriesOf, formatPrice, groupItems, guessDisplay, imageUrl, itemsOf, safeUrl, tagsOf, toNumber, valueAt } from "./schedulerDisplay";
 
 const source = (url: string, result: unknown): SchedulerSource => ({ instanceId: 1, url, status: "FINISHED", error: null, result, scraped_at: null, scraper: null });
 
@@ -14,9 +14,15 @@ describe("scheduler display data", () => {
 
   it("reads items from array results spread by the worker, nested lists and single objects", () => {
     const spread = { url: "https://shop.example/", 0: { title: "A" }, 1: { title: "B" } };
-    expect(itemsOf(spread, "https://shop.example/")).toEqual([{ title: "A", _url: "https://shop.example/" }, { title: "B", _url: "https://shop.example/" }]);
-    expect(itemsOf({ products: [{ title: "C" }, "plain"] }, "https://x.example/", "products")).toEqual([{ title: "C", _url: "https://x.example/" }, { value: "plain", _url: "https://x.example/" }]);
-    expect(itemsOf({ title: "D" }, "https://x.example/")).toEqual([{ title: "D", _url: "https://x.example/" }]);
+    expect(itemsOf(spread, "https://shop.example/")).toEqual([
+      { title: "A", _url: "https://shop.example/", _key: "https://shop.example/#A" },
+      { title: "B", _url: "https://shop.example/", _key: "https://shop.example/#B" },
+    ]);
+    expect(itemsOf({ products: [{ title: "C", url: "/c" }, "plain"] }, "https://x.example/", "products")).toEqual([
+      { title: "C", url: "/c", _url: "https://x.example/", _key: "https://x.example/#/c" },
+      { value: "plain", _url: "https://x.example/", _key: "https://x.example/#1" },
+    ]);
+    expect(itemsOf({ title: "D" }, "https://x.example/")).toMatchObject([{ title: "D", _url: "https://x.example/" }]);
     expect(itemsOf({ title: "D" }, "https://x.example/", "missing")).toEqual([]);
   });
 
@@ -60,5 +66,19 @@ describe("scheduler display data", () => {
     expect(cards.blocks[0].link).toBe("url");
     const table = guessDisplay([{ temperature: 12, ville: "Lyon", _url: "https://x/" }]);
     expect(table).toEqual({ layout: "table", blocks: [{ type: "text", field: "temperature", label: "temperature" }, { type: "text", field: "ville", label: "ville" }] });
+  });
+});
+
+describe("history series", () => {
+  const history = (at: string, price: number | null) => ({ at, items: [{ key: "u#Lampe", label: "Lampe", values: { price } }] });
+  it("builds one series per item across runs and URLs, sorted by time, without missing values", () => {
+    const sources: SchedulerSource[] = [{ ...source("https://a.example/", null), history: [history("2026-11-02", 40), history("2026-11-01", 50), history("2026-11-03", null)] }];
+    expect(seriesOf(sources, "price")).toEqual([{ key: "u#Lampe", label: "Lampe", points: [{ t: Date.parse("2026-11-01"), v: 50 }, { t: Date.parse("2026-11-02"), v: 40 }] }]);
+    expect(seriesOf(sources, "other")).toEqual([]);
+  });
+  it("computes the change since the first point", () => {
+    expect(changePercent([{ v: 50 }, { v: 40 }])).toBe(-20);
+    expect(changePercent([{ v: 0 }, { v: 4 }])).toBeNull();
+    expect(changePercent([{ v: 3 }])).toBeNull();
   });
 });

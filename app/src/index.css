@@ -55,11 +55,25 @@
   --color-night: #2a2925;
   --color-danger-on-dark: #ff9c87;
   --color-indigo-light: #8e84fa;
+
 }
 
 /* A utility so the btn-* variants below can @apply it. */
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-[11px] text-sm font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+/* Chart series: the validated reference categorical palette (light), fixed order. Plain
+   variables (not @theme): only used from inline styles, Tailwind would drop them. */
+:root {
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+  --color-series-6: #008a17;
+  --color-series-7: #6a4ce2;
+  --color-series-8: #ec4647;
 }
 
 @layer base {

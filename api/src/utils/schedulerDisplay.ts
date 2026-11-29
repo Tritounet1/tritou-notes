@@ -5,8 +5,8 @@ import { httpError } from "./httpError";
 // scraped item (`field`, a dotted path) or composes several (`template`, "{{path}}" placeholders).
 // The validated copy is rebuilt key by key, so unknown keys are dropped.
 
-const DISPLAY_LAYOUTS = ["cards", "gallery", "list", "table"] as const;
-const DISPLAY_BLOCK_TYPES = ["image", "title", "text", "link", "badge", "price", "date", "tags"] as const;
+const DISPLAY_LAYOUTS = ["cards", "gallery", "list", "table", "chart"] as const;
+const DISPLAY_BLOCK_TYPES = ["image", "title", "text", "link", "badge", "price", "date", "tags", "trend"] as const;
 const DISPLAY_TONES = ["neutral", "indigo", "neon", "coral", "danger"] as const;
 const DISPLAY_ASPECTS = ["square", "landscape", "portrait"] as const;
 
@@ -34,6 +34,8 @@ interface DisplayBlock {
 
 interface SchedulerDisplay {
   layout: Layout;
+  /** Layout "chart": the numeric field plotted over time, one line per item. */
+  chart?: { field: string; label?: string; series?: string };
   columns?: number;
   items?: string;
   group_by_url?: boolean;
@@ -45,10 +47,10 @@ interface SchedulerDisplay {
 /** For the assistant (tool descriptions): the whole format, with an example. */
 export const DISPLAY_GUIDE =
   "`display` règle l’affichage des résultats dans les pages (::scheduler[id]::), toutes URL confondues : " +
-  "{ layout: cards (cartes) | gallery (images en mosaïque, texte sur l’image) | list (lignes avec vignette) | table, " +
+  "{ layout: cards (cartes) | gallery (images en mosaïque, texte sur l’image) | list (lignes avec vignette) | table | chart (courbe de l’historique : chart: { field: chemin d’une valeur numérique, ex. \"price\", label?, series?: chemin du nom de chaque courbe, ex. \"title\" }, une ligne par élément, 8 max ; blocks facultatif), " +
   "columns?: 1-4 (cards/gallery), items?: chemin du tableau d’éléments dans chaque résultat (ex. \"products\" ; par défaut le résultat lui-même, ou ses éléments si c’est un tableau), " +
   "group_by_url?: une section par URL, sort?: { field, order: asc|desc }, limit?: 1-200, " +
-  "blocks: [{ type: image|title|text|link|badge|price|date|tags, field?: chemin pointé de la valeur (ex. \"seller.name\", \"_url\" = URL scrapée), " +
+  "blocks: [{ type: image|title|text|link|badge|price|date|tags|trend (mini-courbe de l’historique de field et variation en %), field?: chemin pointé de la valeur (ex. \"seller.name\", \"_url\" = URL scrapée), " +
   "template?: texte avec {{chemin}} à la place de field (ex. \"{{city}} · {{surface}} m²\"), label?: légende (texte du lien pour link, en-tête de colonne pour table), " +
   "link?: chemin d’une URL qui rend le titre ou l’image cliquable, tone?: neutral|indigo|neon|coral|danger (badge, price), currency?: code ISO (price, ex. EUR), " +
   "lines?: 1-6 (lignes max d’un text), aspect?: square|landscape|portrait (image) }] }. " +
@@ -92,7 +94,7 @@ const block = (value: unknown, index: number): DisplayBlock => {
   const result: DisplayBlock = { type };
   if (value.field !== undefined) result.field = path(value.field, `${where}.field`);
   if (value.template !== undefined) {
-    if (type === "image" || type === "tags") fail(`${where} : template ne s’applique pas aux blocs ${type}, utilise field.`);
+    if (type === "image" || type === "tags" || type === "trend") fail(`${where} : template ne s’applique pas aux blocs ${type}, utilise field.`);
     result.template = text(value.template, `${where}.template`, MAX_TEMPLATE);
     if (!/\{\{[^{}]+\}\}/.test(result.template)) fail(`${where}.template doit contenir au moins un {{chemin}}.`);
   }
@@ -126,6 +128,17 @@ export const parseSchedulerDisplay = (value: unknown): SchedulerDisplay | null =
     display.sort = { field: path(sort.field, "sort.field"), order: sort.order === undefined ? "asc" : oneOf(sort.order, ["asc", "desc"] as const, "sort.order") };
   }
   if (value.limit !== undefined) display.limit = integer(value.limit, "limit", 1, MAX_LIMIT);
+  if (display.layout === "chart") {
+    if (!isObject(value.chart)) fail("« chart » doit être { field, label? } pour la mise en page chart.");
+    const chart = value.chart as Record<string, unknown>;
+    display.chart = {
+      field: path(chart.field, "chart.field"),
+      ...(chart.label !== undefined && { label: text(chart.label, "chart.label", 60) }),
+      ...(chart.series !== undefined && { series: path(chart.series, "chart.series") }),
+    };
+    // Blocks are optional for a chart (they only name the lines).
+    if (value.blocks === undefined) return display;
+  }
   if (!Array.isArray(value.blocks) || value.blocks.length === 0) fail("« blocks » doit être une liste d’au moins un bloc.");
   const blocks = value.blocks as unknown[];
   if (blocks.length > MAX_BLOCKS) fail(`${MAX_BLOCKS} blocs au maximum.`);

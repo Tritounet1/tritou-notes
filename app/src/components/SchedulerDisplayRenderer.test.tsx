@@ -44,3 +44,24 @@ describe("SchedulerDisplayRenderer", () => {
     expect(screen.getByRole("link", { name: "meteo.example/lyon" })).toBeTruthy();
   });
 });
+
+describe("history chart", () => {
+  const history = [1, 2, 3].map((day) => ({
+    at: `2026-11-0${day}T10:00:00Z`,
+    items: [{ key: "a", label: "Lyon", values: { t: 5 + day } }, { key: "b", label: "Nice", values: { t: 12 - day } }],
+  }));
+  it("draws one line per item with a legend, and offers a table of the values", () => {
+    const { container } = render(<SchedulerDisplayRenderer display={{ layout: "chart", chart: { field: "t", label: "Température" }, blocks: [] }} sources={[{ ...source({}), history }]} />);
+    expect(container.querySelectorAll("polyline")).toHaveLength(2);
+    expect(screen.getByRole("list", { name: "Légende" }).textContent).toBe("LyonNice");
+    expect(screen.getByRole("img").getAttribute("aria-label")).toContain("3 relevés");
+    fireEvent.click(screen.getByRole("button", { name: "Tableau" }));
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+    expect(screen.getByRole("columnheader", { name: "Nice" })).toBeTruthy();
+  });
+  it("shows a trend with its change in cards", () => {
+    const sources = [{ ...source([{ title: "Lyon" }], "https://m.example/"), history: history.map((point) => ({ ...point, items: [{ ...point.items[0], key: "https://m.example/#Lyon" }] })) }];
+    render(<SchedulerDisplayRenderer display={{ layout: "cards", blocks: [{ type: "title", field: "title" }, { type: "trend", field: "t" }] }} sources={sources} />);
+    expect(screen.getByText(/\+33,3/)).toBeTruthy();
+  });
+});

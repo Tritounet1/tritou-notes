@@ -541,6 +541,23 @@ describe("scraping resources", () => {
     expect(db.instanceScrapeHistory.findFirst).toHaveBeenCalledTimes(2);
     expect(db.instanceScrapeHistory.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { instanceScrapeId: 2, status: "FINISHED" }, orderBy: { created_at: "desc" } }));
   });
+  it("adds the plotted values of past runs when the display charts them", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue({
+      id: 12, title: "Prix", status: "ACTIVATE", last_run_at: null, display: { layout: "chart", chart: { field: "price" } },
+      InstanceScrapes: [{ id: 1, url: "https://a.example/", status: "FINISHED", last_update: new Date("2026-11-03"), response: { url: "https://a.example/", 0: { title: "Lampe", price: "39,90 €", description: "long" } }, scraper: null }],
+    });
+    db.instanceScrapeHistory.findMany.mockResolvedValue([
+      { created_at: new Date("2026-11-02"), response: { url: "https://a.example/", 0: { title: "Lampe", price: "45 €" } } },
+      { created_at: new Date("2026-11-01"), response: { url: "https://a.example/", 0: { title: "Lampe", price: "n/a" } } },
+    ]);
+    const body = (await call(schedulers.getScrapingSchedulerPreview)).json.mock.calls[0][0];
+    expect(body.sources[0].history).toEqual([
+      { at: new Date("2026-11-01"), items: [{ key: "https://a.example/#Lampe", label: "Lampe", values: { price: null } }] },
+      { at: new Date("2026-11-02"), items: [{ key: "https://a.example/#Lampe", label: "Lampe", values: { price: 45 } }] },
+      { at: new Date("2026-11-03"), items: [{ key: "https://a.example/#Lampe", label: "Lampe", values: { price: 39.9 } }] },
+    ]);
+    expect(db.instanceScrapeHistory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { instanceScrapeId: 1, status: "FINISHED" }, take: 90 }));
+  });
   it("saves a validated display and clears it with null", async () => {
     db.scrapingScheduler.findFirst.mockResolvedValue({ status: "DESACTIVATE" });
     db.scrapingScheduler.update.mockResolvedValue({ id: 12, status: "DESACTIVATE" });

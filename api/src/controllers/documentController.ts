@@ -161,7 +161,8 @@ export const getDocumentScheduler = async (
       status: preview.status,
       last_run_at: preview.last_run_at,
       display: preview.display,
-      sources: preview.sources.map(({ url, status, result, scraped_at, error, scraper }) => ({
+      sources: preview.sources.map(({ url, status, result, scraped_at, error, scraper, ...rest }) => ({
+        ...("history" in rest && { history: rest.history }),
         instanceId: 0,
         url,
         status,
