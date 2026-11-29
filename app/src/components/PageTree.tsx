@@ -12,6 +12,7 @@ interface PageRow {
   id: number;
   title: string;
   type: keyof typeof docTypeStyles;
+  icon?: string | null;
   parentId: number | null;
   folderId: number | null;
   created_at: string;
@@ -285,7 +286,7 @@ export const PageTree = () => {
                 </button>
               ) : (
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                  <span className={`h-2 w-2 rounded-[3px] ${dot}`} />
+                  {page.icon ? <span aria-hidden="true" className="text-[14px] leading-none">{page.icon}</span> : <span className={`h-2 w-2 rounded-[3px] ${dot}`} />}
                 </span>
               )}
               <Link to={`/document/${page.id}`} className="min-w-0 flex-1 truncate py-1" draggable={false}>

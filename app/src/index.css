@@ -164,6 +164,21 @@
     background-image: radial-gradient(#34332e 1.2px, transparent 1.3px);
     background-size: 14px 14px;
   }
+  .cover-sunset {
+    background: linear-gradient(120deg, #ffb37a 0%, #ff7a8a 45%, #8f6cf0 100%);
+  }
+  .cover-ocean {
+    background: linear-gradient(135deg, #0f5c8c 0%, #1fa3b8 50%, #9fe3d9 100%);
+  }
+  .cover-forest {
+    background: linear-gradient(135deg, #1f3d2b 0%, #3f7a4a 55%, #a8c96b 100%);
+  }
+  .cover-dusk {
+    background: linear-gradient(160deg, #1c1b3a 0%, #4b3bf5 60%, #c3a6ff 100%);
+  }
+  .cover-sand {
+    background: linear-gradient(135deg, #f3e6cf 0%, #e9cfa3 50%, #d7a96f 100%);
+  }
   .cover-ink-neon {
     background-color: var(--color-ink);
     background-image: radial-gradient(var(--color-neon) 1.2px, transparent 1.3px);

@@ -11,6 +11,8 @@ import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
 import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
 import { docTypeStyles } from "./utils/docTypes";
+import { coverStyle } from "./utils/covers";
+import { CoverPicker, IconPicker } from "./components/PageAppearance";
 import { TextDocumentEditor } from "./editor/lazyEditor";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 
@@ -35,7 +37,7 @@ export const DocumentPage = () => {
   const {
     document, setDocument, title, setTitle, text, setText, isPublic,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
-    saveDocument, debouncedSave,
+    saveDocument, debouncedSave, saveAppearance,
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
   } = useDocumentPersistence(id);
   const editorRef = useRef<TextDocumentEditorHandle>(null);
@@ -225,12 +227,22 @@ export const DocumentPage = () => {
           </div>
         )}
 
-        <div aria-hidden="true" className={`mx-3 h-[140px] rounded-[14px] sm:h-[180px] ${typeStyle.cover}`} />
+        {(() => {
+          const cover = coverStyle(document.cover, typeStyle.cover);
+          return (
+            <div className={`group relative mx-3 h-[140px] rounded-[14px] sm:h-[180px] ${cover.className}`} style={cover.style}>
+              {canModify && <CoverPicker value={document.cover ?? null} onChange={(next) => void saveAppearance({ cover: next })} />}
+            </div>
+          );
+        })()}
 
         <div className="mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
-          <span aria-hidden="true" className="relative -mt-9 flex h-[72px] w-[72px] -rotate-6 items-center justify-center rounded-[20px] bg-ink text-neon shadow-[0_0_0_5px_var(--color-paper)]">
-            <svg className="h-[34px] w-[34px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">{docTypeIcons[document.type]}</svg>
-          </span>
+          <IconPicker
+            value={document.icon ?? null}
+            editable={canModify}
+            onChange={(next) => void saveAppearance({ icon: next })}
+            fallback={<svg aria-hidden="true" className="h-[34px] w-[34px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">{docTypeIcons[document.type]}</svg>}
+          />
 
           {canModify ? (
             <input

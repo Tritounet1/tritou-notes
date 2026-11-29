@@ -2,7 +2,7 @@ import { prisma } from "../config/prismaClient";
 import type { Prisma } from "../generated/prisma/client";
 import { InvalidParentError, resolveParent } from "./documentTree";
 import { resolveFolder } from "./folderTree";
-import { notFound } from "./httpError";
+import { httpError, notFound } from "./httpError";
 
 export interface DocumentChanges {
   title?: string;
@@ -12,7 +12,33 @@ export interface DocumentChanges {
   parentId?: unknown;
   /** Moves the page into a folder (null = no folder). Only root pages live in folders. */
   folderId?: unknown;
+  /** Appearance (no version is kept for it): emoji icon and cover, null to remove. */
+  icon?: unknown;
+  cover?: unknown;
 }
+
+export const COVER_PRESETS = ["dots", "stripes", "grid", "ink", "ink-neon", "sunset", "ocean", "forest", "dusk", "sand"];
+
+/** A page icon: one emoji (a few code points), or null. */
+const parseIcon = (value: unknown) => {
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || [...value].length > 8 || /[<>\s\w]/.test(value)) throw httpError("Icône invalide (un emoji).");
+  return value;
+};
+
+/** A cover: a preset, an https image URL, or null. */
+const parseCover = (value: unknown) => {
+  if (value === null || value === "") return null;
+  if (typeof value === "string" && COVER_PRESETS.includes(value)) return value;
+  if (typeof value === "string" && value.length <= 1000) {
+    try {
+      if (new URL(value).protocol === "https:") return value;
+    } catch {
+      // Not a URL: refused below.
+    }
+  }
+  throw httpError("Couverture invalide (un motif ou une image https).");
+};
 
 /** Editor saves of one author closer than this are grouped into a single version. */
 export const MERGE_WINDOW_MS = 10 * 60 * 1000;
@@ -99,6 +125,8 @@ export const reviseDocument = async (id: number, authorId: number, changes: Docu
           // The creator (author) never changes; the last editor does.
           lastEditor: { connect: { id: author.id } },
           public: changes.public,
+          ...(changes.icon !== undefined && { icon: parseIcon(changes.icon) }),
+          ...(changes.cover !== undefined && { cover: parseCover(changes.cover) }),
           ...(parent !== undefined && {
             parent: parent === null ? { disconnect: true } : { connect: { id: parent } },
           }),

@@ -59,6 +59,9 @@ model Document {
   // page that was trashed, restored with its sub-pages. Purged after 30 days.
   deleted_at        DateTime?
   trashRootId       Int?
+  /// Page icon (an emoji) shown instead of its type, and cover (a preset name or an https image URL).
+  icon              String?
+  cover             String?
 
   @@index([parentId])
   @@index([deleted_at])

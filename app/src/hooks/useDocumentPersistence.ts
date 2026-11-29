@@ -20,6 +20,8 @@ export interface Document {
   /** Parent chain, root first (only on GET /api/documents/:id). */
   ancestors?: { id: number; title: string }[];
   children?: SubPage[];
+  icon?: string | null;
+  cover?: string | null;
   /** Pages that mention this one (GET only). */
   backlinks?: SubPage[];
 }
@@ -135,6 +137,36 @@ export const useDocumentPersistence = (id: string | undefined) => {
 
   const { run: debouncedSave, flush: flushSave, cancel: cancelSave } = useDebouncedAction(saveDocument, 1000);
 
+  /** Icon / cover change: saved at once, in the save queue (the page version stays in step). */
+  const saveAppearance = useCallback(
+    (changes: { icon?: string | null; cover?: string | null }) => {
+      setDocument((previous) => (previous ? { ...previous, ...changes } : previous));
+      const run = async () => {
+        if (conflictRef.current) return;
+        const response = await apiFetch(`/api/documents/${id}`, {
+          method: "PUT",
+          body: JSON.stringify({ ...changes, ...(versionRef.current && { expectedLastUpdate: versionRef.current }) }),
+        }).catch(() => null);
+        if (response?.status === 409) {
+          conflictRef.current = true;
+          setConflict(true);
+          return;
+        }
+        if (!response?.ok) {
+          setActionError({ message: "L’apparence de la page n’a pas pu être enregistrée.", retrySave: false });
+          return;
+        }
+        const data = await response.json();
+        versionRef.current = data.last_update;
+        setDocument((previous) => (previous ? { ...previous, ...data } : data));
+        if (changes.icon !== undefined) notifyDocumentsChanged();
+      };
+      saveQueueRef.current = saveQueueRef.current.then(run);
+      return saveQueueRef.current;
+    },
+    [id],
+  );
+
   const handleTogglePublic = async () => {
     const newIsPublic = !isPublic;
     setIsPublic(newIsPublic);
@@ -164,7 +196,7 @@ export const useDocumentPersistence = (id: string | undefined) => {
   return {
     document, setDocument, title, setTitle, text, setText, isPublic, setIsPublic, latestRef,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
-    saveDocument, debouncedSave, flushSave, cancelSave,
+    saveDocument, debouncedSave, flushSave, cancelSave, saveAppearance,
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
   };
 };

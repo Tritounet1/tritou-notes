@@ -5,6 +5,7 @@ export interface SubPage {
   id: number;
   title: string;
   type: keyof typeof docTypeStyles;
+  icon?: string | null;
 }
 
 interface SubPageBlockProps {
@@ -25,10 +26,14 @@ export const SubPageBlock = ({ page, onDelete }: SubPageBlockProps) => {
           to={`/document/${page.id}`}
           className="flex min-h-11 flex-1 items-center gap-3 rounded-[10px] px-2 py-1.5 text-ink transition hover:bg-chip"
         >
-          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.chip}`}>
-            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
-              <path d={pageIcon} />
-            </svg>
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${page.icon ? "bg-chip text-base" : style.chip}`}>
+            {page.icon ? (
+              <span aria-hidden="true">{page.icon}</span>
+            ) : (
+              <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+                <path d={pageIcon} />
+              </svg>
+            )}
           </span>
           <span className="truncate font-medium underline decoration-line-strong decoration-1 underline-offset-4 group-hover:decoration-muted">
             {page.title || "Sans titre"}

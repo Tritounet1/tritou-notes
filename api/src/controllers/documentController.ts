@@ -48,7 +48,7 @@ export const getDocuments = async (
     // The page list (sidebar, dashboard, palette) never needs the content: no text.
     const documents = await prisma.document.findMany({
       where: ACTIVE,
-      select: { id: true, title: true, type: true, public: true, parentId: true, folderId: true, authorId: true, lastEditorId: true, created_at: true, last_update: true },
+      select: { id: true, title: true, type: true, icon: true, public: true, parentId: true, folderId: true, authorId: true, lastEditorId: true, created_at: true, last_update: true },
       orderBy: { id: "asc" },
     });
     res.json(documents);
@@ -75,7 +75,7 @@ export const getDocumentById = async (
       ancestorsOf(document.parentId),
       prisma.document.findMany({
         where: { parentId: id, ...ACTIVE },
-        select: { id: true, title: true, type: true, public: true },
+        select: { id: true, title: true, type: true, icon: true, public: true },
         orderBy: { created_at: "asc" },
       }),
       // Backlinks: the pages that mention this one ([Titre](/document/id)).
@@ -94,7 +94,7 @@ export const getDocumentById = async (
       ...document,
       folders: req.user ? await folderChain(rootFolderId) : [],
       ancestors: ancestors.filter(visible).map(({ id, title }) => ({ id, title })),
-      children: children.filter(visible).map(({ id, title, type }) => ({ id, title, type })),
+      children: children.filter(visible).map(({ id, title, type, icon }) => ({ id, title, type, icon })),
       backlinks: backlinks.filter(visible).map(({ id, title, type }) => ({ id, title, type })),
     });
   } catch (error) {
@@ -109,13 +109,13 @@ export const updateDocument = async (
 ) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { title, text, is_public, parentId, folderId, expectedLastUpdate } = req.body;
+    const { title, text, is_public, parentId, folderId, expectedLastUpdate, icon, cover } = req.body;
     const expected = expectedLastUpdate === undefined ? undefined : new Date(expectedLastUpdate);
     if (expected && Number.isNaN(expected.getTime())) {
       res.status(400).json({ message: "expectedLastUpdate invalide" });
       return;
     }
-    const document = await reviseDocument(id, req.user.id, { title, text, public: is_public, parentId, folderId }, { mergeRecent: true, expectedLastUpdate: expected });
+    const document = await reviseDocument(id, req.user.id, { title, text, public: is_public, parentId, folderId, icon, cover }, { mergeRecent: true, expectedLastUpdate: expected });
     res.json(document);
   } catch (error) {
     if (error instanceof DocumentConflictError) {
