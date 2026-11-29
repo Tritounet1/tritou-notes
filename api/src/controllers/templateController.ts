@@ -3,6 +3,7 @@ import { prisma } from "../config/prismaClient";
 import { reviseDocument } from "../utils/documentRevision";
 import { httpError, notFound } from "../utils/httpError";
 import { dailyTitle, findTemplate, longDate, templateList } from "../utils/pageTemplates";
+import { linkDatabase, syncDatabase } from "../services/databaseFeedService";
 
 // Page templates and the page of the day (a sub-page of "Journal").
 
@@ -50,6 +51,27 @@ export const openDailyPage = async (req: Request, res: Response, next: NextFunct
     // The journal lists its days, like any sub-page.
     await reviseDocument(journal.id, authorId, { text: `${journal.text.trimEnd()}\n\n::page[${page.id}]::` }).catch(() => undefined);
     res.status(201).json({ id: page.id, created: true });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Links a database page to a scheduler ({ schedulerId }, null to unlink) and pulls its results. */
+export const linkDatabaseRoute = async (req: Request<Record<string, string>>, res: Response, next: NextFunction) => {
+  try {
+    const raw = req.body?.schedulerId;
+    const schedulerId = raw === null ? null : Number(raw);
+    if (schedulerId !== null && !Number.isSafeInteger(schedulerId)) throw httpError("Planificateur invalide.");
+    res.json(await linkDatabase(parseInt(req.params.id, 10), schedulerId, req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Pulls the linked scheduler's latest results into the database now. */
+export const syncDatabaseRoute = async (req: Request<Record<string, string>>, res: Response, next: NextFunction) => {
+  try {
+    res.json(await syncDatabase(parseInt(req.params.id, 10), req.user.id));
   } catch (error) {
     next(error);
   }

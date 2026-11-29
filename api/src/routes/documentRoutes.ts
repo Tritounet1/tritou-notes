@@ -9,7 +9,7 @@ import {
 } from "../controllers/documentController";
 import { requirePermission } from "../middlewares/permissionsMiddleware";
 import { getPageGraph, getShortcuts, searchDocuments, semanticDocuments, setFavorite } from "../controllers/shortcutController";
-import { applyTemplate, getTemplates, openDailyPage } from "../controllers/templateController";
+import { applyTemplate, getTemplates, linkDatabaseRoute, openDailyPage, syncDatabaseRoute } from "../controllers/templateController";
 
 import { getDocumentImage, uploadDocumentImage } from "../controllers/documentImageController";
 import { documentImageUpload } from "../middlewares/documentImageUpload";
@@ -30,6 +30,8 @@ router.get("/graph", getPageGraph);
 router.get("/templates", getTemplates);
 router.post("/daily", requirePermission("createDocument"), openDailyPage);
 router.post("/:id/template", requirePermission("modifyDocument"), applyTemplate);
+router.put("/:id/source", requirePermission("modifyDocument"), linkDatabaseRoute);
+router.post("/:id/sync", requirePermission("modifyDocument"), syncDatabaseRoute);
 router.put("/:id/favorite", setFavorite);
 router.get("/:id", getDocumentById);
 router.get("/:id/schedulers/:schedulerId", getDocumentScheduler);

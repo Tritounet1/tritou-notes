@@ -7,6 +7,7 @@ import { evaluateAlerts } from "../services/alertService";
 import { notify } from "../services/notificationService";
 import { sendDueReminders } from "../services/todoService";
 import { indexPage, syncIndex } from "../services/semanticService";
+import { syncDatabasesOf } from "../services/databaseFeedService";
 
 // Jobs run by the API process (queue "app", see config/queue.ts). Handlers are registered by
 // name; each feature adds its own.
@@ -19,7 +20,8 @@ export const appJobHandlers: Record<string, AppJobHandler> = {
     const { schedulerId, newlyFailing = [] } = job.data as { schedulerId: number; newlyFailing?: FailingUrl[] };
     const alerts = await evaluateAlerts(schedulerId);
     if (newlyFailing.length) await notifyFailures(schedulerId, newlyFailing);
-    return { alerts, failing: newlyFailing.length };
+    const databases = await syncDatabasesOf(schedulerId);
+    return { alerts, failing: newlyFailing.length, databases };
   },
   /** Every 5 minutes: to-do reminders that are due. */
   "todo-reminders": async () => ({ sent: await sendDueReminders() }),

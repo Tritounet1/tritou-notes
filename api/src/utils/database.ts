@@ -10,6 +10,8 @@ export interface DbColumn {
   type: ColumnType;
   /** Choices of a select column. */
   options?: string[];
+  /** Field of the scraped items this column shows (database fed by a scheduler). */
+  field?: string;
 }
 
 export type CellValue = string | number | boolean | null;
@@ -17,12 +19,16 @@ export type CellValue = string | number | boolean | null;
 export interface DbRow {
   id: string;
   cells: Record<string, CellValue>;
+  /** Key of the scraped item this row comes from (database fed by a scheduler). */
+  key?: string;
 }
 
 export interface DatabaseData {
   columns: DbColumn[];
   rows: DbRow[];
   view?: { sort?: { column: string; direction: "asc" | "desc" } | null; filters?: { column: string; op: string; value?: unknown }[] };
+  /** Fed by a scheduler: each scraped item is a row, updated at each run. */
+  source?: { schedulerId: number; lastSync?: string; error?: string | null };
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -40,7 +46,12 @@ export const emptyDatabase = (): DatabaseData => ({
 export const parseDatabase = (text: string): DatabaseData => {
   try {
     const data = JSON.parse(text || "{}");
-    return { columns: Array.isArray(data.columns) ? data.columns : [], rows: Array.isArray(data.rows) ? data.rows : [], view: data.view ?? { sort: null, filters: [] } };
+    return {
+      columns: Array.isArray(data.columns) ? data.columns : [],
+      rows: Array.isArray(data.rows) ? data.rows : [],
+      view: data.view ?? { sort: null, filters: [] },
+      ...(data.source && typeof data.source.schedulerId === "number" && { source: data.source }),
+    };
   } catch {
     return { columns: [], rows: [], view: { sort: null, filters: [] } };
   }
