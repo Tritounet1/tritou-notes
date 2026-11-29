@@ -42,6 +42,12 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Pièces jointes et extraction par l’IA
+
+`/fichier`, ou un fichier qui n’est pas une image glissé dans la page, joint un fichier à la page (25 Mo au plus). Il est enregistré à côté des images de la page (`DocumentFile`, `IMAGE_STORAGE_PATH/<page>/files/<id>`) et inséré comme bloc `::file[<JSON>]::` : nom, taille, téléchargement. Un PDF, reconnu à ses premiers octets, s’ouvre en aperçu dans la page ; tout autre fichier est servi en téléchargement (`application/octet-stream`, en bac à sable), jamais affiché. Les droits sont ceux des images : page publique ou utilisateur connecté.
+
+Sur un bloc image ou PDF, « ✨ Extraire avec l’IA » fait lire le fichier au modèle texte (qui doit accepter les images, et les PDF par OpenRouter). Il en écrit sous le bloc soit le texte en Markdown, soit la liste des tâches à faire (`POST /api/ai/extract`, `api/src/ai/extract.ts`, budget IA compté).
+
 ## Actions IA sur une sélection
 
 Pour qui peut utiliser l’assistant, la barre de mise en forme propose « ✨ IA » sur le texte sélectionné : résumer, reformuler, raccourcir, corriger les fautes, ton professionnel, en faire une liste de tâches, expliquer, traduire. Le résultat s’affiche d’abord sous la sélection ; on peut alors remplacer la sélection, insérer sous le bloc ou copier. `POST /api/ai/transform` (`api/src/ai/transform.ts`) appelle le modèle texte de l’espace, avec la même limite de débit que l’assistant (`editor/AiSelection.tsx`).

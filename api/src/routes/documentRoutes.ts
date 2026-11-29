@@ -13,10 +13,14 @@ import { applyTemplate, getTemplates, openDailyPage } from "../controllers/templ
 
 import { getDocumentImage, uploadDocumentImage } from "../controllers/documentImageController";
 import { documentImageUpload } from "../middlewares/documentImageUpload";
+import { getDocumentFile, uploadDocumentFile } from "../controllers/documentFileController";
+import { documentFileUpload } from "../middlewares/documentFileUpload";
 
 const router = Router();
 router.get("/:id/images/:imageId", getDocumentImage);
 router.post("/:id/images", requirePermission("modifyDocument"), documentImageUpload, uploadDocumentImage);
+router.get("/:id/files/:fileId", getDocumentFile);
+router.post("/:id/files", requirePermission("modifyDocument"), documentFileUpload, uploadDocumentFile);
 
 router.get("/", getDocuments);
 router.get("/shortcuts", getShortcuts);

@@ -1,4 +1,5 @@
 import { parseDocumentImage } from "./documentImages";
+import { parseDocumentFile } from "./documentFiles";
 import { sheetEvaluator } from "./formulas";
 import { cellText, parseDatabase } from "./database";
 import { parseWebLink } from "./webLinks";
@@ -8,7 +9,7 @@ import { parseWebLink } from "./webLinks";
 // ---- Export ----
 
 /** A text page as portable Markdown: the app's own blocks become links or notes. */
-export const exportMarkdown = (title: string, text: string, pageTitles: Map<number, string>, origin: string) => {
+export const exportMarkdown = (title: string, text: string, pageTitles: Map<number, string>, origin: string, attachments?: { documentId: number; apiOrigin: string }) => {
   const body = text
     .split("\n")
     .map((line) => {
@@ -19,6 +20,10 @@ export const exportMarkdown = (title: string, text: string, pageTitles: Map<numb
       if (/^::link\[/.test(line.trim())) {
         const link = parseWebLink(line.trim());
         if (link) return `[${link.title ?? link.url}](${link.url})`;
+      }
+      if (/^::file\[/.test(line.trim())) {
+        const file = parseDocumentFile(line.trim());
+        if (file) return attachments ? `📎 [${file.name}](${attachments.apiOrigin}/api/documents/${attachments.documentId}/files/${file.id}?download)` : `📎 ${file.name}`;
       }
       if (/^::image\[/.test(line.trim())) {
         const image = parseDocumentImage(line.trim());

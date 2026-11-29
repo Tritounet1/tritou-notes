@@ -12,7 +12,7 @@ export const userFromToken = async (token: string) => {
 };
 
 // A public page, its images and the scheduler blocks it shows.
-const PUBLIC_DOCUMENT_PATH = /^\/api\/documents\/\d+(?:\/images\/[0-9a-f-]{36}|\/schedulers\/\d+)?\/?$/i;
+const PUBLIC_DOCUMENT_PATH = /^\/api\/documents\/\d+(?:\/(?:images|files)\/[0-9a-f-]{36}|\/schedulers\/\d+)?\/?$/i;
 
 export const authHandler: RequestHandler = async (
   req: Request,

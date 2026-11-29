@@ -2,7 +2,7 @@ import type { Editor, Range } from "@tiptap/core";
 
 // The "/" menu of text pages: block types (Notion-like) and the app's own blocks.
 
-export type SlashAction = "page" | "image" | "image-ia" | "planificateur" | "scrape";
+export type SlashAction = "page" | "image" | "file" | "image-ia" | "planificateur" | "scrape";
 
 export interface SlashCommand {
   id: string;
@@ -62,6 +62,7 @@ const SLASH_COMMANDS: SlashCommand[] = [
   },
   { id: "page", label: "Sous-page", description: "Crée une sous-page et l’ouvre", glyph: "¶", group: "Insérer", keywords: ["page", "sous-page"], run: openAction("page") },
   { id: "image", label: "Image", description: "Depuis votre appareil", glyph: "▣", group: "Insérer", keywords: ["image", "photo"], run: openAction("image") },
+  { id: "file", label: "Fichier", description: "PDF, document… joint à la page", glyph: "📎", group: "Insérer", keywords: ["fichier", "pdf", "piece", "jointe", "document"], run: openAction("file") },
   { id: "image-ia", label: "Image IA", description: "Générer une image avec l’IA", glyph: "✦", group: "Insérer", keywords: ["image-ia", "ia", "generer"], permission: "useAiChatBot", run: openAction("image-ia") },
   { id: "scheduler", label: "Planificateur", description: "Données live d’un planificateur", glyph: "↻", group: "Insérer", keywords: ["planificateur", "scheduler", "scraping"], run: openAction("planificateur") },
   { id: "scrape", label: "Scraper une URL", description: "Insère le résultat d’un scrape", glyph: "↯", group: "Insérer", keywords: ["scrape", "url"], run: openAction("scrape") },

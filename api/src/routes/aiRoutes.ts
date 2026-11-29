@@ -1,6 +1,7 @@
 import express, { Router } from "express";
 import {
   undoAiTurn,
+  extractAttachment,
   getSemanticStatus,
   reindexSemantic,
   getBudget,
@@ -46,6 +47,7 @@ router.delete("/conversations/:id", canChat, deleteConversation);
 router.post("/conversations/:id/messages", canChat, messageBody, sendMessage);
 router.post("/turns/:id/undo", canChat, undoAiTurn);
 router.post("/transform", canChat, transformSelection);
+router.post("/extract", requirePermission("useAiChatBot", "modifyDocument"), extractAttachment);
 router.get("/budget", getBudget);
 router.get("/semantic", adminMiddleware(), getSemanticStatus);
 router.post("/semantic/reindex", adminMiddleware(), reindexSemantic);

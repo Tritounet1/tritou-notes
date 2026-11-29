@@ -1,6 +1,8 @@
 import { NodeViewContent, NodeViewWrapper, type Editor, type NodeViewProps } from "@tiptap/react";
 import { lazy, Suspense, useContext } from "react";
 import { ImageBlock } from "../components/ImageBlock";
+import { FileBlock } from "../components/FileBlock";
+import { parseDocumentFile } from "../utils/documentFiles";
 import { SchedulerBlock } from "../components/SchedulerBlock";
 import { SubPageBlock } from "../components/SubPageBlock";
 import { WebLinkBlock } from "../components/WebLinkBlock";
@@ -64,6 +66,18 @@ export const EmbedBlockView = ({ node, editor, updateAttributes, deleteNode, sel
         readOnly={!editable}
         onChange={(next) => updateAttributes({ source: serializeDocumentImage(next) })}
         onDelete={onDelete}
+        onExtract={context.onExtract ? (mode) => context.onExtract!({ kind: "image", id: data.id }, mode, getPos()! + node.nodeSize) : undefined}
+      />
+    );
+  } else if (kind === "file") {
+    const data = parseDocumentFile(source)!;
+    content = (
+      <FileBlock
+        documentId={context.documentId}
+        data={data}
+        readOnly={!editable}
+        onDelete={onDelete}
+        onExtract={context.onExtract ? (mode) => context.onExtract!({ kind: "file", id: data.id }, mode, getPos()! + node.nodeSize) : undefined}
       />
     );
   }

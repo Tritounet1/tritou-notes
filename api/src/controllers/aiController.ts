@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
 import { recordTurn, turnsOf, undoTurn } from "../services/aiUndoService";
 import { isTransform, transformText } from "../ai/transform";
+import { extractFromAttachment } from "../ai/extract";
 import { assertBudget, budgetOf, recordUsage } from "../services/aiBudgetService";
 import { listEmbeddingModels, type Usage } from "../ai/openrouter";
 import { embeddingConfig, indexStatus } from "../services/semanticService";
@@ -297,6 +298,25 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     next(error);
   } finally {
     if (locked !== undefined) busyConversations.delete(locked);
+  }
+};
+
+/** The AI reads an image or a PDF of a page and returns its text or its tasks (Markdown). */
+export const extractAttachment = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { documentId, kind, id, mode } = req.body ?? {};
+    const page = await prisma.document.findFirst({ where: { id: Number(documentId) || 0, deleted_at: null }, select: { id: true } });
+    if (!page) throw httpError("Page introuvable", 404);
+    if (kind !== "image" && kind !== "file") throw httpError("Source invalide.");
+    if (mode !== "text" && mode !== "tasks") throw httpError("Mode invalide (text ou tasks).");
+    if (typeof id !== "string") throw httpError("Fichier invalide.");
+    await assertBudget(req.user.id);
+    let usage: Usage | undefined;
+    const markdown = await extractFromAttachment(await getAiConfig(), page.id, kind, id, mode, (reported) => (usage = reported));
+    await recordUsage(req.user.id, usage).catch(() => undefined);
+    res.json({ markdown });
+  } catch (error) {
+    next(error);
   }
 };
 

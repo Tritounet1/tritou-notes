@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { API_URL } from "../api";
 import { imageEndpoint, type DocumentImageBlock } from "../utils/documentImages";
+import { ExtractButton } from "./ExtractButton";
 
 interface Props {
   documentId: number;
@@ -8,8 +9,9 @@ interface Props {
   readOnly: boolean;
   onChange: (data: DocumentImageBlock) => void;
   onDelete?: () => void;
+  onExtract?: (mode: "text" | "tasks") => Promise<void>;
 }
-export function ImageBlock({ documentId, data, readOnly, onChange, onDelete }: Props) {
+export function ImageBlock({ documentId, data, readOnly, onChange, onDelete, onExtract }: Props) {
   const [failed, setFailed] = useState(false);
   const src = `${API_URL}${imageEndpoint(documentId, data.id)}`;
   return (
@@ -21,6 +23,7 @@ export function ImageBlock({ documentId, data, readOnly, onChange, onDelete }: P
               {[25, 50, 75, 100].map(width => <option key={width} value={width}>{width} %</option>)}
             </select>
           </label>
+          {onExtract && <ExtractButton onExtract={onExtract} />}
           <a href={src} target="_blank" rel="noopener noreferrer" className="rounded-lg px-2 py-1 hover:bg-chip hover:text-ink">Ouvrir ↗</a>
           <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-danger-ink hover:bg-danger-tint">Retirer</button>
         </div>

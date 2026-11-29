@@ -5,23 +5,25 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import StarterKit from "@tiptap/starter-kit";
 import { parseDocumentImage } from "../utils/documentImages";
+import { parseDocumentFile } from "../utils/documentFiles";
 import { parseWebLink } from "../utils/webLinks";
 
 // The document schema of text pages and its Markdown mapping. Pages stay stored as Markdown
 // (the assistant, the MCP server, search and history all read it); the editor only changes
 // how they are edited. Special blocks keep their exact source line.
 
-type EmbedKind = "scheduler" | "page" | "link" | "image";
+type EmbedKind = "scheduler" | "page" | "link" | "image" | "file";
 
-const EMBED_LINE = /^(::(scheduler|page)\[\d+\]::|::(link|image)\[[^\r\n]*?\]::)[ \t]*(?:\r?\n|$)/;
+const EMBED_LINE = /^(::(scheduler|page)\[\d+\]::|::(link|image|file)\[[^\r\n]*?\]::)[ \t]*(?:\r?\n|$)/;
 
 /** The kind of a special block line, or null when the line is not a valid block. */
 export const embedKind = (source: string): EmbedKind | null => {
-  const match = source.match(/^::(scheduler|page|link|image)\[/);
+  const match = source.match(/^::(scheduler|page|link|image|file)\[/);
   if (!match) return null;
   const kind = match[1] as EmbedKind;
   if (kind === "link") return parseWebLink(source) ? kind : null;
   if (kind === "image") return parseDocumentImage(source) ? kind : null;
+  if (kind === "file") return parseDocumentFile(source) ? kind : null;
   return /^::(scheduler|page)\[\d+\]::$/.test(source) ? kind : null;
 };
 
@@ -47,7 +49,7 @@ export const EmbedBlock = Node.create({
     level: "block",
     // Only at the start of a line: a block never interrupts a paragraph in the middle of a line.
     start: (src: string) => {
-      const match = /(?:^|\n)::(?:scheduler|page|link|image)\[/.exec(src);
+      const match = /(?:^|\n)::(?:scheduler|page|link|image|file)\[/.exec(src);
       return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
     },
     tokenize: (src: string) => {

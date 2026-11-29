@@ -5,7 +5,7 @@ import express from "express";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 const handlers = vi.hoisted(() => ({ ok: vi.fn((_req: unknown, res: { json: (body: unknown) => void }) => res.json({ ok: true })) }));
-vi.mock("../controllers/aiController", () => Object.fromEntries(["createConversation", "deleteConversation", "generateImage", "getAiStatus", "getConversation", "getModels", "getTextModels", "listConversations", "searchConversations", "renameConversation", "sendMessage", "undoAiTurn", "transformSelection", "getBudget", "listBudgets", "setUserBudget", "getSemanticStatus", "reindexSemantic"].map((name) => [name, handlers.ok])));
+vi.mock("../controllers/aiController", () => Object.fromEntries(["createConversation", "deleteConversation", "generateImage", "getAiStatus", "getConversation", "getModels", "getTextModels", "listConversations", "searchConversations", "renameConversation", "sendMessage", "undoAiTurn", "transformSelection", "getBudget", "listBudgets", "setUserBudget", "getSemanticStatus", "reindexSemantic", "extractAttachment"].map((name) => [name, handlers.ok])));
 vi.mock("../middlewares/permissionsMiddleware", () => ({ requirePermission: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
 import ai from "../routes/aiRoutes";
 

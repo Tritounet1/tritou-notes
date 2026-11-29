@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { API_URL } from "../api";
 import { cellsToCsv, databaseToCsv, exportMarkdown, todosToMarkdown } from "../utils/importExport";
 
 // "Exporter" in a page's toolbar: Markdown, CSV (spreadsheets) or PDF (the browser's print).
@@ -8,6 +9,7 @@ interface ExportMenuProps {
   type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   text: string;
   subPages: { id: number; title: string }[];
+  documentId: number;
 }
 
 const download = (name: string, content: string, mime: string) => {
@@ -21,7 +23,7 @@ const download = (name: string, content: string, mime: string) => {
 
 const fileName = (title: string, ext: string) => `${(title || "Sans titre").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 100)}.${ext}`;
 
-export const ExportMenu = ({ title, type, text, subPages }: ExportMenuProps) => {
+export const ExportMenu = ({ title, type, text, subPages, documentId }: ExportMenuProps) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -32,7 +34,7 @@ export const ExportMenu = ({ title, type, text, subPages }: ExportMenuProps) => 
   }, [open]);
 
   const items = [
-    ...(type === "TEXT" ? [{ label: "Markdown (.md)", run: () => download(fileName(title, "md"), exportMarkdown(title, text, new Map(subPages.map((page) => [page.id, page.title])), window.location.origin), "text/markdown") }] : []),
+    ...(type === "TEXT" ? [{ label: "Markdown (.md)", run: () => download(fileName(title, "md"), exportMarkdown(title, text, new Map(subPages.map((page) => [page.id, page.title])), window.location.origin, { documentId, apiOrigin: API_URL }), "text/markdown") }] : []),
     ...(type === "TODO" ? [{ label: "Markdown (.md)", run: () => download(fileName(title, "md"), todosToMarkdown(title, text), "text/markdown") }] : []),
     ...(type === "EXCEL" ? [{ label: "CSV (.csv)", run: () => download(fileName(title, "csv"), cellsToCsv(text), "text/csv") }] : []),
     ...(type === "DATABASE" ? [{ label: "CSV (.csv)", run: () => download(fileName(title, "csv"), databaseToCsv(text), "text/csv") }] : []),

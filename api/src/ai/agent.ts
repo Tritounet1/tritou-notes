@@ -15,7 +15,7 @@ export const WORKSPACE_GUIDE = [
   "Les pages racines peuvent être rangées dans des dossiers (list_folders) ; les sous-pages restent sous leur page parente.",
   "Lis toujours une page avant de la modifier. Pour une modification ponctuelle, utilise edit_page plutôt que de réécrire toute la page.",
   "Les pages texte sont en Markdown (GFM : titres, listes, cases - [ ], tableaux, blocs de code ; encadrés au format « > [!NOTE] » / TIP / IMPORTANT / WARNING / CAUTION ; sections repliables « <details><summary>Titre</summary> … </details> »). Elles contiennent aussi des blocs spéciaux, chacun sur sa propre ligne, à conserver tels quels sauf demande explicite :",
-  "- ::page[id]:: lien vers une sous-page ; ::scheduler[id]:: données live d’un planificateur ; ::link[…]:: aperçu de lien web ; ::image[…]:: image.",
+  "- ::page[id]:: lien vers une sous-page ; ::scheduler[id]:: données live d’un planificateur ; ::link[…]:: aperçu de lien web ; ::image[…]:: image ; ::file[…]:: fichier joint (PDF…).",
   "Pour citer une autre page dans le texte d’une page, écris un lien Markdown vers elle : [Titre](/document/id) (affiché comme une mention, et la page citée la liste dans « Mentionnée dans »).",
   "Les listes de tâches (TODO) se modifient avec update_todos, les tableurs (EXCEL, grille A1 à Z50, formules SUM, AVERAGE, COUNT, COUNTA, MIN, MAX, IF, AND, OR, ROUND, ABS, CONCAT, comparaisons, & et arithmétique) avec set_cells, les bases de données (DATABASE : colonnes typées, lignes) avec update_database. read_page les donne déjà structurés : lis-les avant de les modifier.",
 ];

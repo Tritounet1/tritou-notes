@@ -42,6 +42,8 @@ interface BehaviorOptions {
     onLinkBlock: (id: string) => void;
     /** Image files pasted or dropped at `position`. */
     onImageFiles: (files: File[], position: number) => void;
+    /** Other files dropped at `position` (attachments). */
+    onOtherFiles: (files: File[], position: number) => void;
   };
 }
 
@@ -59,7 +61,7 @@ export const EditorBehaviors = Extension.create<BehaviorOptions>({
   name: "editorBehaviors",
 
   addOptions() {
-    return { getContext: () => ({ onLinkBlock: () => {}, onImageFiles: () => {} }) };
+    return { getContext: () => ({ onLinkBlock: () => {}, onImageFiles: () => {}, onOtherFiles: () => {} }) };
   },
 
   addKeyboardShortcuts() {
@@ -116,11 +118,15 @@ export const EditorBehaviors = Extension.create<BehaviorOptions>({
             return true;
           },
           handleDrop: (view, event) => {
-            const files = imageFiles(event.dataTransfer?.files);
-            if (!files.length) return false;
+            const all = [...(event.dataTransfer?.files ?? [])];
+            if (!all.length) return false;
             const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
             event.preventDefault();
-            getContext().onImageFiles(files, position);
+            // Images become image blocks; PDFs and other files, attachments.
+            const images = imageFiles(event.dataTransfer?.files);
+            const others = all.filter((file) => !images.includes(file));
+            if (images.length) getContext().onImageFiles(images, position);
+            if (others.length) getContext().onOtherFiles(others, position);
             return true;
           },
           // Links open with Cmd/Ctrl-click while editing (a plain click places the caret).

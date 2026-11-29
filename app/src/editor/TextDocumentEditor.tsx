@@ -14,6 +14,7 @@ import { serializeDocumentImage, type DocumentImageBlock } from "../utils/docume
 import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown";
 import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
+import { MAX_FILE_SIZE, serializeDocumentFile } from "../utils/documentFiles";
 import { AiSelectionResult } from "./AiSelection";
 import { AI_ACTIONS, type AiRequest } from "./aiActions";
 import { MobileToolbar } from "./MobileToolbar";
@@ -256,6 +257,7 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
           getContext: () => ({
             onLinkBlock: (id) => setPendingLinkId(id),
             onImageFiles: (files, position) => setDialog({ action: "files", position, files }),
+            onOtherFiles: (files, position) => void uploadAttachments.current(files, position),
           }),
         }),
       ],
@@ -323,7 +325,46 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
       return { focusStart: () => focusAt(false), focusEnd: () => focusAt(true) };
     }, [editor]);
 
-    const context = useMemo<EditorBlocksContext>(() => ({ documentId, subPages, pendingLinkId, onLinkOpened: () => setPendingLinkId(null) }), [documentId, subPages, pendingLinkId]);
+    // Files attached to the page: uploaded one after the other, each inserted as a ::file block.
+    const [attachmentStatus, setAttachmentStatus] = useState<string | null>(null);
+    const uploadAttachments = useRef<(files: File[], position: number) => Promise<void>>(async () => {});
+    uploadAttachments.current = async (files: File[], position: number) => {
+      let at = position;
+      for (const [index, file] of files.entries()) {
+        if (file.size > MAX_FILE_SIZE) {
+          setAttachmentStatus(`${file.name} dépasse 25 Mo.`);
+          continue;
+        }
+        setAttachmentStatus(`Envoi de ${file.name} (${index + 1}/${files.length})…`);
+        const body = new FormData();
+        body.append("file", file);
+        const res = await apiFetch(`/api/documents/${documentId}/files`, { method: "POST", body }).catch(() => null);
+        const data = await res?.json().catch(() => null);
+        if (!res?.ok) {
+          setAttachmentStatus(data?.message ?? `${file.name} n’a pas pu être envoyé.`);
+          continue;
+        }
+        at = insertBlocks(editor, at, [embed(serializeDocumentFile({ id: data.id, name: data.filename, size: data.size, pdf: data.mimeType === "application/pdf" }))]);
+      }
+      setAttachmentStatus((status) => (status?.startsWith("Envoi") ? null : status));
+    };
+    const filePicker = useRef<HTMLInputElement>(null);
+    const filePosition = useRef(0);
+
+    /** The AI reads an image or a PDF of the page and writes its text or its tasks below it. */
+    const extract = async (source: { kind: "image" | "file"; id: string }, mode: "text" | "tasks", after: number) => {
+      const res = await apiFetch("/api/ai/extract", { method: "POST", body: JSON.stringify({ documentId, ...source, mode }) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message ?? "L’extraction a échoué.");
+      editor.chain().insertContentAt(Math.min(after, editor.state.doc.content.size), String(data.markdown ?? ""), { contentType: "markdown" }).run();
+    };
+    const extractRef = useRef(extract);
+    extractRef.current = extract;
+
+    const context = useMemo<EditorBlocksContext>(
+      () => ({ documentId, subPages, pendingLinkId, onLinkOpened: () => setPendingLinkId(null), ...(canUseAi && editable && { onExtract: (source, mode, after) => extractRef.current(source, mode, after) }) }),
+      [documentId, subPages, pendingLinkId, canUseAi, editable],
+    );
 
     const embed = (source: string) => ({ type: "embedBlock", attrs: { source } });
 
@@ -384,7 +425,16 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
       live.current = {
         canUseAi, onChange, onCreateSubPage, onOpenPage,
         // The sub-page flow needs no dialog: it starts as soon as it is chosen.
-        open: (action, position) => (action === "page" ? void createSubPage(position) : setDialog({ action, position })),
+        open: (action, position) => {
+          if (action === "page") return void createSubPage(position);
+          if (action === "file") {
+            // The native file picker: no dialog of our own.
+            filePosition.current = position;
+            filePicker.current?.click();
+            return;
+          }
+          setDialog({ action, position });
+        },
       };
     });
 
@@ -451,6 +501,25 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
           />
         )}
         {dialog?.action === "scrape" && <ScrapeDialog onClose={closeDialog} onScrape={(url) => void scrape(url, dialog.position)} />}
+        <input
+          ref={filePicker}
+          type="file"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (files.length) void uploadAttachments.current(files, filePosition.current);
+          }}
+        />
+        {attachmentStatus && (
+          <p role="status" className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-ink px-3.5 py-2 text-sm text-white shadow-lg">
+            {attachmentStatus}
+            {!attachmentStatus.startsWith("Envoi") && <button type="button" onClick={() => setAttachmentStatus(null)} aria-label="Fermer" className="cursor-pointer px-1 text-white/70">×</button>}
+          </p>
+        )}
         {(dialog?.action === "image" || dialog?.action === "files") && (
           <ImageUploadModal documentId={documentId} initialFiles={dialog.files ?? []} onInsert={insertImages} onClose={closeDialog} />
         )}

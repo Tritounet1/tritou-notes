@@ -65,6 +65,7 @@ model Document {
   todoReminders     TodoReminder[]
   favorites         DocumentFavorite[]
   chunks            PageChunk[]
+  files             DocumentFile[]
   visits            DocumentVisit[]
   comments          Comment[]
   // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
@@ -522,6 +523,19 @@ model PageChunk {
   /// SHA-1 of the text and model: unchanged passages are not embedded again.
   hash       String
   embedding  Float[]
+  created_at DateTime @default(now())
+
+  @@index([documentId])
+}
+
+// Files attached to a page (PDF, documents, archives…), stored next to its images.
+model DocumentFile {
+  id         String   @id @default(uuid()) @db.Uuid
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId Int
+  filename   String
+  mimeType   String
+  size       Int
   created_at DateTime @default(now())
 
   @@index([documentId])
