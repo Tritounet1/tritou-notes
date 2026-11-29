@@ -57,7 +57,7 @@ const textOf = (content: string | ContentPart[] | null) =>
   typeof content === "string"
     ? content
     : (content ?? [])
-        .filter((part): part is Extract<ContentPart, { type: "text" }> => part.type === "text" && !part.text.startsWith("<fichier ") && !part.text.startsWith(ATTACHMENT_NOTE))
+        .filter((part): part is Extract<ContentPart, { type: "text" }> => part.type === "text" && !part.text.startsWith("<fichier ") && !part.text.startsWith("<page ") && !part.text.startsWith(ATTACHMENT_NOTE))
         .map((part) => part.text)
         .join("\n");
 
@@ -142,6 +142,7 @@ export const withoutAttachments = (message: ChatMessage): ChatMessage => {
       if (part.type === "image_url") return { type: "text", text: `${ATTACHMENT_NOTE}type="image">envoyée dans ce message, plus disponible</pièce-jointe>` };
       if (part.type === "file") return { type: "text", text: `${ATTACHMENT_NOTE}nom="${part.file.filename.replace(/"/g, "'")}">envoyée dans ce message, plus disponible</pièce-jointe>` };
       if (part.text.startsWith("<fichier ") && part.text.length > OLD_PART_CHARS) return { type: "text", text: `${part.text.slice(0, OLD_PART_CHARS)}\n[… tronqué]\n</fichier>` };
+      if (part.text.startsWith("<page ") && part.text.length > OLD_PART_CHARS) return { type: "text", text: `${part.text.slice(0, OLD_PART_CHARS)}\n[… tronqué : read_page pour la suite]\n</page>` };
       return part;
     }),
   };
@@ -239,4 +240,23 @@ export const conversationTitle = async (config: AiConfig, firstMessage: string, 
   ], { maxTokens: 30, signal });
   const title = answer.split("\n").map((line) => line.trim()).find(Boolean)?.replace(/^["«“'*#\s]+|["»”'*.\s]+$/g, "").slice(0, 80) ?? "";
   return title.length >= 2 ? title : null;
+};
+
+/** Pages mentioned with @ in a message, at most this many. */
+export const MAX_MENTIONED_PAGES = 5;
+const MENTIONED_PAGE_CHARS = 20_000;
+
+/** Content of the pages mentioned in a message, given to the model with it. */
+export const mentionedPageParts = async (pageIds: unknown): Promise<{ parts: ContentPart[]; names: string[] }> => {
+  const ids = Array.isArray(pageIds) ? [...new Set(pageIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))].slice(0, MAX_MENTIONED_PAGES) : [];
+  if (!ids.length) return { parts: [], names: [] };
+  const pages = await prisma.document.findMany({ where: { id: { in: ids }, deleted_at: null }, select: { id: true, title: true, type: true, text: true } });
+  const ordered = ids.map((id) => pages.find((page) => page.id === id)).filter((page): page is NonNullable<typeof page> => Boolean(page));
+  return {
+    parts: ordered.map((page) => ({
+      type: "text" as const,
+      text: `<page id="${page.id}" titre="${(page.title || "Sans titre").replace(/"/g, "'")}" type="${page.type}">\n${page.text.slice(0, MENTIONED_PAGE_CHARS)}${page.text.length > MENTIONED_PAGE_CHARS ? "\n[… tronqué : read_page pour la suite]" : ""}\n</page>`,
+    })),
+    names: ordered.map((page) => `@${page.title || "Sans titre"}`),
+  };
 };

@@ -93,10 +93,17 @@ export const UserMessage = ({ message }: { message: DisplayMessage }) => (
     {message.attachments.length > 0 && (
       <div className="flex flex-wrap justify-end gap-1">
         {message.attachments.map((name) => (
-          <span key={name} className="flex items-center gap-1 rounded-md bg-chip px-2 py-0.5 font-mono text-[11px] text-ink-2">
-            <Icon className="h-3 w-3"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /></Icon>
-            {name}
-          </span>
+          name.startsWith("@") ? (
+            <span key={name} className="flex items-center gap-1 rounded-md bg-indigo-tint px-2 py-0.5 text-[12px] font-medium text-indigo-ink">
+              <Icon className="h-3 w-3"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5" /></Icon>
+              {name.slice(1)}
+            </span>
+          ) : (
+            <span key={name} className="flex items-center gap-1 rounded-md bg-chip px-2 py-0.5 font-mono text-[11px] text-ink-2">
+              <Icon className="h-3 w-3"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /></Icon>
+              {name}
+            </span>
+          )
         ))}
       </div>
     )}

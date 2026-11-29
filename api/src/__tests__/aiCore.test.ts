@@ -3,7 +3,7 @@ import { db, resetDatabase } from "./helpers/database";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 vi.mock("../utils/utils", () => ({ decrypt: (value: string) => `plain:${value}`, encrypt: (value: string) => value }));
 import { MCP_INSTRUCTIONS } from "../mcp/server";
-import { buildSystemPrompt, conversationTitle, compactHistory, HISTORY_BUDGET_CHARS, MAX_STEPS, repairHistory, runTurn, toDisplayMessages, withoutAttachments } from "../ai/agent";
+import { buildSystemPrompt, mentionedPageParts, conversationTitle, compactHistory, HISTORY_BUDGET_CHARS, MAX_STEPS, repairHistory, runTurn, toDisplayMessages, withoutAttachments } from "../ai/agent";
 import { attachmentToPart } from "../ai/attachments";
 import { chatCompletion, generateImage, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
 import type { ToolContext } from "../ai/tools";
@@ -346,5 +346,21 @@ describe("conversationTitle", () => {
     fetch.mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "" } }] })));
     expect(await conversationTitle({ apiKey: "k", textModel: "m", imageModel: null }, "x")).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("mentionedPageParts", () => {
+  it("reads up to 5 existing pages, in the order mentioned, outside the trash", async () => {
+    db.document.findMany.mockResolvedValue([{ id: 7, title: "B", type: "TODO", text: "{}" }, { id: 6, title: "", type: "TEXT", text: "x".repeat(25_000) }]);
+    const { parts, names } = await mentionedPageParts([6, "7", 6, -1, 99]);
+    expect(db.document.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [6, 7, 99] }, deleted_at: null } }));
+    expect(names).toEqual(["@Sans titre", "@B"]);
+    expect(parts[0]).toMatchObject({ type: "text", text: expect.stringMatching(/^<page id="6" titre="Sans titre" type="TEXT">/) });
+    expect((parts[0] as { text: string }).text).toContain("[… tronqué : read_page pour la suite]");
+    expect(await mentionedPageParts("nope")).toEqual({ parts: [], names: [] });
+  });
+  it("is not shown back in the conversation", () => {
+    const rows = [{ id: 1, role: "user", data: { role: "user", content: [{ type: "text", text: "Résume" }, { type: "text", text: "<page id=\"6\">secret</page>" }] }, summary: "@Notes", created_at: new Date() }];
+    expect(toDisplayMessages(rows)[0]).toMatchObject({ text: "Résume", attachments: ["@Notes"] });
   });
 });

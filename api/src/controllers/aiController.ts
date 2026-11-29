@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
-import { conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
+import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -173,8 +173,10 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
     const attachments: Attachment[] = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
     if (!text && !attachments.length) throw httpError("Message vide");
+    // Pages mentioned with @: their content goes with the message (only pages that exist).
+    const mentioned = await mentionedPageParts(req.body?.pageIds);
     if (attachments.length > MAX_ATTACHMENTS) throw httpError(`${MAX_ATTACHMENTS} fichiers maximum par message.`);
-    const parts = attachments.map(attachmentToPart);
+    const parts = [...mentioned.parts, ...attachments.map(attachmentToPart)];
     // The conversation's own model when one was chosen.
     const config = await getAiConfig().then((workspace) => ({ ...workspace, textModel: conversation.model ?? workspace.textModel }));
     const ctx = await toolContext(req);
@@ -228,7 +230,7 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
         conversationId: conversation.id,
         page: conversation.document,
         userMessage: { role: "user", content: parts.length ? [{ type: "text", text: text || "(voir les fichiers joints)" }, ...parts] : text },
-        attachmentNames: attachments.map((a) => a.name),
+        attachmentNames: [...mentioned.names, ...attachments.map((a) => a.name)],
         ctx,
         config,
         emit: send,

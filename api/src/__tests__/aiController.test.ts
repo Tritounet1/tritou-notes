@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   runTurn: vi.fn(),
   toDisplayMessages: vi.fn(),
   conversationTitle: vi.fn(),
+  mentionedPageParts: vi.fn(),
   getAiConfig: vi.fn(),
   listTextModels: vi.fn(),
   listImageModels: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   storeImage: vi.fn(),
   removeImage: vi.fn(),
 }));
-vi.mock("../ai/agent", () => ({ runTurn: mocks.runTurn, toDisplayMessages: mocks.toDisplayMessages, conversationTitle: mocks.conversationTitle }));
+vi.mock("../ai/agent", () => ({ runTurn: mocks.runTurn, toDisplayMessages: mocks.toDisplayMessages, conversationTitle: mocks.conversationTitle, mentionedPageParts: mocks.mentionedPageParts }));
 vi.mock("../ai/openrouter", () => ({
   getAiConfig: mocks.getAiConfig,
   listTextModels: mocks.listTextModels,
@@ -53,6 +54,7 @@ beforeEach(() => {
   mocks.toDisplayMessages.mockImplementation((rows: unknown[]) => rows.map((row) => ({ shown: row })));
   mocks.runTurn.mockResolvedValue(undefined);
   mocks.conversationTitle.mockResolvedValue(null);
+  mocks.mentionedPageParts.mockResolvedValue({ parts: [], names: [] });
   aiMessageBudget.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -303,6 +305,18 @@ describe("sendMessage", () => {
     expect(mocks.runTurn.mock.calls[0][0].config.textModel).toBe("x/fast");
     expect(db.conversation.update).toHaveBeenCalledWith({ where: { id: 12 }, data: { updated_at: expect.any(Date), tokens_in: { increment: 100 }, tokens_out: { increment: 20 }, cost: { increment: 0.01 } } });
     expect(events().slice(-1)[0]).toMatchObject({ type: "done", usage: { tokensIn: 1100, tokensOut: 220, cost: 0.11 } });
+  });
+
+  it("sends the pages mentioned with @ along with the message", async () => {
+    const { res } = streamingResponse();
+    mocks.mentionedPageParts.mockResolvedValue({ parts: [{ type: "text", text: "<page id=\"6\">Notes</page>" }], names: ["@Notes"] });
+    db.aiMessage.findMany.mockResolvedValue([]);
+    await send({ text: "Résume", pageIds: [6] }, res);
+    expect(mocks.mentionedPageParts).toHaveBeenCalledWith([6]);
+    expect(mocks.runTurn.mock.calls[0][0]).toMatchObject({
+      userMessage: { role: "user", content: [{ type: "text", text: "Résume" }, { type: "text", text: "<page id=\"6\">Notes</page>" }] },
+      attachmentNames: ["@Notes"],
+    });
   });
 
   it("keeps an existing title", async () => {

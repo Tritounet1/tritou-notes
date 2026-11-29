@@ -7,6 +7,7 @@ import { notifyDocumentsChanged, notifySchedulersChanged } from "../utils/docume
 import { AssistantMessage, LiveReplyView, UserMessage, type ChatAction, type DisplayMessage } from "./ai/ChatMessages";
 import { ConversationList, type ConversationSummary } from "./ai/ConversationList";
 import { ModelPicker } from "./ai/ModelPicker";
+import { loadPages, matchPages, MAX_MENTIONS, mentionAt, type MentionedPage } from "./ai/pageMentions";
 
 interface Usage {
   tokensIn: number;
@@ -201,6 +202,9 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   // Model of the open conversation (null: workspace default) and what it used so far.
   const [model, setModel] = useState<string | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  // Pages mentioned with "@" (sent as context), and the "@" menu being typed.
+  const [mentions, setMentions] = useState<MentionedPage[]>([]);
+  const [mention, setMention] = useState<{ start: number; query: string; pages: MentionedPage[]; selected: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -313,15 +317,18 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
 
   const send = async (text = input) => {
     const content = text.trim();
-    if ((!content && !files.length) || sending) return;
+    if ((!content && !files.length && !mentions.length) || sending) return;
     setSending(true);
     setError("");
     stickRef.current = true;
     const pending = files;
+    const pages = mentions;
     // Optimistic bubble while the assistant works (tool loops can take a while).
-    setMessages((list) => [...list, { id: -Date.now(), role: "user", text: content, attachments: pending.map((f) => f.name), actions: [] }]);
+    setMessages((list) => [...list, { id: -Date.now(), role: "user", text: content, attachments: [...pages.map((page) => `@${page.title || "Sans titre"}`), ...pending.map((f) => f.name)], actions: [] }]);
     setInput("");
     setFiles([]);
+    setMentions([]);
+    setMention(null);
     if (textareaRef.current) textareaRef.current.style.height = "";
     try {
       let conversationId = activeId;
@@ -341,7 +348,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       abortRef.current = controller;
       const res = await apiFetch(`/api/ai/conversations/${conversationId}/messages`, {
         method: "POST",
-        body: JSON.stringify({ text: content, attachments }),
+        body: JSON.stringify({ text: content || (pages.length ? "Voici la page." : ""), attachments, pageIds: pages.map((page) => page.id) }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(await errorMessage(res));
@@ -395,6 +402,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
         setError(err instanceof Error ? err.message : "Erreur");
         setInput(content);
         setFiles(pending);
+        setMentions(pages);
         setMessages((list) => list.filter((m) => m.id >= 0));
       }
     } finally {
@@ -402,6 +410,25 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       setLive(null);
       setSending(false);
     }
+  };
+
+  /** Opens, updates or closes the "@" menu from the text before the caret. */
+  const updateMention = (text: string, caret: number) => {
+    const found = mentionAt(text, caret);
+    if (!found || mentions.length >= MAX_MENTIONS) return setMention(null);
+    void loadPages().then((all) => setMention((current) => ({ ...found, pages: matchPages(all, found.query, mentions), selected: current?.query === found.query ? current.selected : 0 })));
+  };
+
+  const chooseMention = (page: MentionedPage) => {
+    if (!mention) return;
+    const caret = textareaRef.current?.selectionStart ?? input.length;
+    setInput(input.slice(0, mention.start) + input.slice(caret));
+    setMentions((list) => [...list, page]);
+    setMention(null);
+    setTimeout(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(mention.start, mention.start);
+    });
   };
 
   const notConfigured = status !== null && (!status.configured || !status.textModel);
@@ -489,7 +516,40 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const composer = (
     <div className={`pb-3 pt-2 ${width}`}>
       {error && <p role="alert" className="mb-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
+      {mention && mention.pages.length > 0 && (
+        <ul role="listbox" aria-label="Pages" className="mb-1.5 flex max-h-60 flex-col overflow-y-auto rounded-[14px] bg-paper p-1.5 shadow-[0_18px_50px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]">
+          {mention.pages.map((page, index) => (
+            <li key={page.id} role="option" aria-selected={index === mention.selected}>
+              <button
+                type="button"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  chooseMention(page);
+                }}
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left text-[13px] ${index === mention.selected ? "bg-indigo-tint text-ink" : "text-ink-2 hover:bg-paper-soft"}`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 text-muted"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5" /></Icon>
+                <span className="truncate">{page.title || "Sans titre"}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-muted">{page.type === "TODO" ? "To-do" : page.type === "EXCEL" ? "Tableur" : "Page"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-paper px-3.5 pb-2 pt-3 shadow-[0_8px_24px_-16px_rgba(28,27,25,0.4)] transition focus-within:border-indigo focus-within:ring-4 focus-within:ring-indigo-tint">
+        {mentions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {mentions.map((page) => (
+              <span key={page.id} className="flex items-center gap-1 rounded-md bg-indigo-tint py-0.5 pl-2 pr-1 text-[12px] font-medium text-indigo-ink">
+                <Icon className="h-3 w-3"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5" /></Icon>
+                {page.title || "Sans titre"}
+                <button type="button" onClick={() => setMentions(mentions.filter((other) => other.id !== page.id))} aria-label={`Retirer ${page.title || "Sans titre"}`} className="cursor-pointer rounded p-0.5 hover:bg-indigo-soft">
+                  <Icon className="h-3 w-3"><path d="M6 6l12 12M18 6 6 18" /></Icon>
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {files.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {files.map((file, index) => (
@@ -512,10 +572,29 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           disabled={notConfigured}
           onChange={(e) => {
             setInput(e.target.value);
+            updateMention(e.target.value, e.target.selectionStart);
             e.target.style.height = "auto";
             e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
           }}
           onKeyDown={(e) => {
+            if (mention && mention.pages.length) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const step = e.key === "ArrowDown" ? 1 : -1;
+                setMention({ ...mention, selected: (mention.selected + step + mention.pages.length) % mention.pages.length });
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                chooseMention(mention.pages[mention.selected]);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setMention(null);
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void send();
@@ -528,7 +607,8 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
               addFiles(pasted);
             }
           }}
-          placeholder={documentId === null ? "Demande quelque chose à l’assistant…" : "Pose une question sur cette page…"}
+          onBlur={() => setTimeout(() => setMention(null), 150)}
+          placeholder={documentId === null ? "Demande quelque chose à l’assistant… (@ pour joindre une page)" : "Pose une question sur cette page… (@ pour joindre une autre page)"}
           className="min-h-6 resize-none bg-transparent text-[14px] leading-[1.55] text-ink outline-none placeholder:text-muted/70"
         />
         <div className="flex items-center justify-between gap-2">
@@ -569,7 +649,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
             <button
               type="button"
               onClick={() => void send()}
-              disabled={notConfigured || (!input.trim() && !files.length)}
+              disabled={notConfigured || (!input.trim() && !files.length && !mentions.length)}
               aria-label="Envoyer"
               className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-indigo text-white transition hover:bg-indigo-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
