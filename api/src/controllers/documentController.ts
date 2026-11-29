@@ -141,7 +141,7 @@ export const deleteDocument = async (
  * and without the scheduler's settings or error details.
  */
 export const getDocumentScheduler = async (
-  req: Request<{ id: string; schedulerId: string }>,
+  req: Request<Record<string, string>>,
   res: Response,
   next: NextFunction,
 ) => {
