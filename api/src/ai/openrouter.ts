@@ -182,17 +182,18 @@ export const chatCompletion = async (
 };
 
 /** A short answer without tools or streaming (conversation titles, summaries). */
-export const completeText = async (config: AiConfig, messages: ChatMessage[], { maxTokens = 60, signal }: { maxTokens?: number; signal?: AbortSignal } = {}) => {
+export const completeText = async (config: AiConfig, messages: ChatMessage[], { maxTokens = 60, signal, onUsage }: { maxTokens?: number; signal?: AbortSignal; onUsage?: (usage: Usage) => void } = {}) => {
   if (!config.textModel) throw aiError("Aucun modèle texte choisi.", 400);
   const timeout = AbortSignal.timeout(20_000);
   const response = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", "X-Title": "Tritou Notes" },
-    body: JSON.stringify({ model: config.textModel, messages, max_tokens: maxTokens, stream: false }),
+    body: JSON.stringify({ model: config.textModel, messages, max_tokens: maxTokens, stream: false, usage: { include: true } }),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw aiError(`OpenRouter : ${body?.error?.message ?? `OpenRouter a répondu ${response.status}`}`, 502);
+  if (body?.usage) onUsage?.({ tokensIn: Number(body.usage.prompt_tokens) || 0, tokensOut: Number(body.usage.completion_tokens) || 0, cost: Number(body.usage.cost) || 0 });
   const content = body?.choices?.[0]?.message?.content;
   return typeof content === "string" ? content : "";
 };

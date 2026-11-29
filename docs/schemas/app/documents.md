@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Actions IA sur une sélection
+
+Pour qui peut utiliser l’assistant, la barre de mise en forme propose « ✨ IA » sur le texte sélectionné : résumer, reformuler, raccourcir, corriger les fautes, ton professionnel, en faire une liste de tâches, expliquer, traduire. Le résultat s’affiche d’abord sous la sélection ; on peut alors remplacer la sélection, insérer sous le bloc ou copier. `POST /api/ai/transform` (`api/src/ai/transform.ts`) appelle le modèle texte de l’espace, avec la même limite de débit que l’assistant (`editor/AiSelection.tsx`).
+
 ## Commentaires
 
 Sélectionner un passage d’une page texte puis « Commenter » (barre de mise en forme) ouvre le panneau Commentaires avec ce passage cité. Un fil peut aussi porter sur toute la page. Les pages restent du Markdown pur : le fil garde le texte cité (`Comment.quote`), et l’éditeur le surligne à sa première occurrence (`editor/commentHighlights.ts`). Un clic sur le surlignage ouvre le fil ; si le passage a changé depuis, le fil l’indique. Dans le texte, `@nom` mentionne quelqu’un : les personnes mentionnées sont notifiées, et une réponse notifie aussi les participants du fil. Le lien de la notification (`/document/:id?comment=:fil`) ouvre le fil. Une réponse rouvre un fil résolu. Seul l’auteur modifie son commentaire ; l’auteur ou un administrateur le supprime. Routes `/api/comments` (liste par page, création, résolution, suppression, `/people` pour les mentions).

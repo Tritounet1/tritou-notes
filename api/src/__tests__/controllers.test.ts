@@ -665,7 +665,7 @@ for (const module of modules) {
       const failure = new Error("Dependency unavailable");
       for (const model of Object.values(db)) for (const mock of Object.values(model)) mock.mockRejectedValue(failure);
       for (const mock of [mocks.email, mocks.hash, mocks.response, mocks.models, queryRaw]) mock.mockRejectedValue(failure);
-      const ctx = await call(handler, { username: "new", password: "password-long", currentPassword: "old", newPassword: "password-long", email: "new@example.com", url: "https://example.com" }, { query: { q: "dependency" } });
+      const ctx = await call(handler, { username: "new", password: "password-long", currentPassword: "old", newPassword: "password-long", email: "new@example.com", url: "https://example.com", action: "summarize", text: "texte" }, { query: { q: "dependency" } });
       // Logout has no database dependency; exercise a cookie write failure instead.
       if (name === "logout") {
         ctx.cookie.mockImplementation(() => { throw failure; });

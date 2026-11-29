@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
 import { recordTurn, turnsOf, undoTurn } from "../services/aiUndoService";
+import { isTransform, transformText } from "../ai/transform";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -297,6 +298,22 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
 export const undoAiTurn = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     res.json(await undoTurn(parseInt(req.params.id, 10), req.user.id, req.body?.force === true));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** An AI action on a selection of a page (summarize, translate…): returns the new text. */
+export const transformSelection = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { action, text, language } = req.body ?? {};
+    if (!isTransform(action)) throw httpError("Action inconnue.");
+    if (typeof text !== "string" || !text.trim()) throw httpError("Sélectionnez du texte.");
+    const wait = aiMessageBudget.retryAfter(`user:${req.user.id}`);
+    if (wait > 0) throw httpError(`Limite de messages à l’assistant atteinte : réessayez dans ${Math.ceil(wait / 60)} min.`, 429);
+    aiMessageBudget.fail(`user:${req.user.id}`);
+    const result = await transformText(await getAiConfig(), action, text, typeof language === "string" ? language.slice(0, 40) : "");
+    res.json({ result });
   } catch (error) {
     next(error);
   }

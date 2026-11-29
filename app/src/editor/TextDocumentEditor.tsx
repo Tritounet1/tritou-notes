@@ -14,6 +14,8 @@ import { serializeDocumentImage, type DocumentImageBlock } from "../utils/docume
 import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown";
 import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
+import { AiSelectionResult } from "./AiSelection";
+import { AI_ACTIONS, type AiRequest } from "./aiActions";
 import type { CollabConnection } from "./collab";
 import { CommentHighlights, commentHighlightsKey, type CommentAnchor } from "./commentHighlights";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
@@ -87,8 +89,9 @@ const FormatButton = ({ label, active, onClick, children }: { label: string; act
   </button>
 );
 
-const FormatBar = ({ editor, onComment }: { editor: Editor; onComment?: (quote: string) => void }) => {
+const FormatBar = ({ editor, onComment, onAi }: { editor: Editor; onComment?: (quote: string) => void; onAi?: (request: AiRequest) => void }) => {
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const setLink = () => {
     const href = (linkDraft ?? "").trim();
     const chain = editor.chain().focus().extendMarkRange("link");
@@ -103,7 +106,26 @@ const FormatBar = ({ editor, onComment }: { editor: Editor; onComment?: (quote: 
       shouldShow={({ editor: current, state }) => current.isEditable && !state.selection.empty && !current.isActive("codeFence") && !current.isActive("embedBlock")}
       className="flex items-center gap-0.5 rounded-xl bg-ink p-1 shadow-[0_12px_30px_-10px_rgba(28,27,25,0.5)]"
     >
-      {linkDraft !== null ? (
+      {aiOpen && onAi ? (
+        <div role="menu" aria-label="Actions IA" className="flex max-w-[560px] flex-wrap items-center gap-0.5">
+          {AI_ACTIONS.map((item) => (
+            <FormatButton
+              key={item.label}
+              label={item.label}
+              active={false}
+              onClick={() => {
+                const { from, to } = editor.state.selection;
+                const text = editor.state.doc.textBetween(from, to, "\n\n").trim();
+                setAiOpen(false);
+                if (text) onAi({ ...item, text, from, to });
+              }}
+            >
+              <span className="whitespace-nowrap">{item.label}</span>
+            </FormatButton>
+          ))}
+          <FormatButton label="Retour" active={false} onClick={() => setAiOpen(false)}>←</FormatButton>
+        </div>
+      ) : linkDraft !== null ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -135,6 +157,14 @@ const FormatBar = ({ editor, onComment }: { editor: Editor; onComment?: (quote: 
           <FormatButton label="Titre 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>H1</FormatButton>
           <FormatButton label="Titre 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>H2</FormatButton>
           <FormatButton label="Liste de tâches" active={editor.isActive("taskList")} onClick={() => editor.chain().focus().toggleTaskList().run()}>☐</FormatButton>
+          {onAi && (
+            <>
+              <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
+              <FormatButton label="Actions IA (résumer, traduire, reformuler…)" active={false} onClick={() => setAiOpen(true)}>
+                <span className="font-semibold text-neon">✨ IA</span>
+              </FormatButton>
+            </>
+          )}
           {onComment && (
             <>
               <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
@@ -165,6 +195,7 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
     });
     const [dialog, setDialog] = useState<{ action: SlashAction | "files"; position: number; files?: File[] } | null>(null);
     const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
+    const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
     const polls = useRef(new Set<ReturnType<typeof setInterval>>());
     /** The Markdown last reported (or loaded), to tell real edits from normalisation. */
     const saved = useRef<string | null>(null);
@@ -367,7 +398,8 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
             onOpenPage(Number(id));
           }}
         >
-        {editable && <FormatBar editor={editor} onComment={comments ? (quote) => commentsRef.current?.onComment(quote) : undefined} />}
+        {editable && <FormatBar editor={editor} onComment={comments ? (quote) => commentsRef.current?.onComment(quote) : undefined} onAi={canUseAi ? setAiRequest : undefined} />}
+        {aiRequest && <AiSelectionResult editor={editor} request={aiRequest} onClose={() => setAiRequest(null)} />}
         {editable && <BlockHandle editor={editor} />}
         <EditorContent editor={editor} />
         </div>
