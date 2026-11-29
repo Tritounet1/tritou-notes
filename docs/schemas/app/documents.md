@@ -29,6 +29,7 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 - Raccourcis Markdown pendant la frappe : `# ` à `### `, `- `, `1. `, `[] ` (case à cocher), `> `, `---`, ` ``` ` (bloc de code), `**gras**`, `*italique*`, `` `code` ``. Tab / Maj+Tab indentent les listes.
 - Taper `@` propose les pages : la mention est un lien Markdown `[Titre](/document/id)`, affiché comme une puce et ouvert dans l’app (clic en lecture, ⌘/Ctrl+clic en édition). Chaque page liste en bas les pages qui la mentionnent (« Mentionnée dans », `backlinks` de `GET /api/documents/:id`).
+- `/encadré` insère un encadré (alerte GitHub `> [!TIP]`, type changé en cliquant son icône) et `/section` une section repliable (`<details><summary>…</summary>…</details>`, état ouvert enregistré).
 - Une poignée apparaît à gauche du bloc survolé : la glisser déplace le bloc, « + » ajoute une ligne dessous, un clic ouvre le menu du bloc (transformer en texte, titre, liste, liste de tâches ou citation ; dupliquer ; supprimer).
 - Sélectionner du texte affiche une barre de mise en forme (gras, italique, barré, code, lien, titres, liste de tâches). ⌘/Ctrl+clic ouvre un lien pendant l’édition.
 - Entrée dans le titre (ou ↓) passe au contenu ; Échap ou ⌘/Ctrl+Entrée dans un bloc de code reprend l’écriture en dessous.

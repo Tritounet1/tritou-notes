@@ -75,6 +75,25 @@ describe("text page Markdown", () => {
   });
 });
 
+describe("callouts and toggles", () => {
+  it("reads GitHub alerts as callouts and writes them back", () => {
+    const page = "> [!TIP]\n> Pensez à **sauvegarder**.\n>\n> - un\n> - deux";
+    const { output, types } = roundTrip(page);
+    expect(types).toEqual(["callout"]);
+    expect(output).toBe(page);
+    expect(roundTrip("> Une simple citation").types).toEqual(["blockquote"]);
+    expect(roundTrip("> [!warning]\n> Attention").output).toBe("> [!WARNING]\n> Attention");
+  });
+  it("reads <details> as a toggle with its summary and content", () => {
+    const page = "<details open>\n<summary>Plus de détails & co</summary>\n\nTexte caché.\n\n- [ ] tâche\n\n</details>";
+    const { output, types } = roundTrip(page);
+    expect(types).toEqual(["toggle"]);
+    expect(output).toBe("<details open>\n<summary>Plus de détails &amp; co</summary>\n\nTexte caché.\n\n- [ ] tâche\n\n</details>");
+    expect(roundTrip(output).output).toBe(output);
+    expect(roundTrip("<details>\n<summary>Fermé</summary>\n\nx\n</details>").output).toBe("<details>\n<summary>Fermé</summary>\n\nx\n\n</details>");
+  });
+});
+
 describe("slash menu", () => {
   const can = () => true;
   it("matches labels and keywords without accents, former /names included", () => {

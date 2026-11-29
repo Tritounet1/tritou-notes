@@ -12,9 +12,9 @@ import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown
 import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
-import { CodeFence, EmbedBlock, markdownExtensions } from "./markdownNodes";
+import { Callout, CodeFence, EmbedBlock, markdownExtensions, Toggle } from "./markdownNodes";
 import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
-import { CodeFenceView, EmbedBlockView } from "./nodeViews";
+import { CalloutView, CodeFenceView, EmbedBlockView, ToggleView } from "./nodeViews";
 import type { SlashAction } from "./slashCommands";
 import { PageMentionMenu, SlashMenu } from "./SlashMenu";
 
@@ -143,7 +143,11 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
             ? EmbedBlock.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedBlockView) })
             : extension === CodeFence
               ? CodeFence.extend({ addNodeView: () => ReactNodeViewRenderer(CodeFenceView) })
-              : extension,
+              : extension === Callout
+                ? Callout.extend({ addNodeView: () => ReactNodeViewRenderer(CalloutView) })
+                : extension === Toggle
+                  ? Toggle.extend({ addNodeView: () => ReactNodeViewRenderer(ToggleView) })
+                  : extension,
         ),
         Placeholder.configure({
           placeholder: ({ node, editor: current }) => {

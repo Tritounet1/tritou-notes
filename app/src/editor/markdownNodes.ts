@@ -1,4 +1,4 @@
-import { Extension, Node } from "@tiptap/core";
+import { Extension, Node, type JSONContent, type MarkdownRendererHelpers } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
 import { TableKit } from "@tiptap/extension-table";
@@ -117,6 +117,104 @@ const MarkdownTextEscaping = Extension.create({
   },
 });
 
+/** Children rendered as Markdown, each prefixed like a blockquote ("> "). */
+const quoted = (node: JSONContent, h: MarkdownRendererHelpers) =>
+  (node.content ?? [])
+    .map((child, index) => (h.renderChild?.(child, index) ?? h.renderChildren([child])).split("\n").map((line) => (line.trim() ? `> ${line}` : ">")).join("\n"))
+    .join("\n>\n");
+
+export const CALLOUT_KINDS = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"] as const;
+
+/**
+ * Callout, stored as a GitHub alert (readable as a quote anywhere else):
+ * > [!TIP]
+ * > Text
+ */
+export const Callout = Node.create({
+  name: "callout",
+  group: "block",
+  content: "block+",
+  defining: true,
+  addAttributes() {
+    return { kind: { default: "NOTE" } };
+  },
+  parseHTML() {
+    return [{ tag: "div[data-callout]", getAttrs: (element) => ({ kind: (element as HTMLElement).getAttribute("data-callout") ?? "NOTE" }) }];
+  },
+  renderHTML({ node }) {
+    return ["div", { "data-callout": node.attrs.kind, class: "callout" }, 0];
+  },
+  markdownTokenName: "callout",
+  markdownTokenizer: {
+    name: "callout",
+    level: "block",
+    start: (src: string) => {
+      const match = /(?:^|\n)> ?\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i.exec(src);
+      return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
+    },
+    tokenize: (src: string, _tokens, lexer) => {
+      const match = /^> ?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)((?:>[^\n]*(?:\r?\n|$))*)/i.exec(src);
+      if (!match) return undefined;
+      const inner = match[2].split(/\r?\n/).map((line) => line.replace(/^> ?/, "")).join("\n").trim();
+      return { type: "callout", raw: match[0], kind: match[1].toUpperCase(), tokens: lexer.blockTokens(inner || " ") };
+    },
+  },
+  parseMarkdown: (token, helpers) => {
+    const content = (helpers.parseBlockChildren ?? helpers.parseChildren)(token.tokens ?? []);
+    return { type: "callout", attrs: { kind: token.kind }, content: content.length ? content : [{ type: "paragraph" }] };
+  },
+  renderMarkdown: (node, h) => `> [!${node.attrs?.kind ?? "NOTE"}]\n${quoted(node, h)}`,
+});
+
+const escapeHtml = (text: string) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
+const unescapeHtml = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * Toggle (collapsible section), stored as HTML details (shown as such by GitHub and others):
+ * <details open>
+ * <summary>Title</summary>
+ *
+ * Content
+ *
+ * </details>
+ */
+export const Toggle = Node.create({
+  name: "toggle",
+  group: "block",
+  content: "block+",
+  defining: true,
+  addAttributes() {
+    return { summary: { default: "" }, open: { default: true } };
+  },
+  parseHTML() {
+    return [{ tag: "details", getAttrs: (element) => ({ summary: (element as HTMLElement).querySelector("summary")?.textContent ?? "", open: (element as HTMLElement).hasAttribute("open") }) }];
+  },
+  renderHTML({ node }) {
+    return ["details", { ...(node.attrs.open && { open: "" }) }, ["summary", {}, node.attrs.summary], ["div", {}, 0]];
+  },
+  markdownTokenName: "toggle",
+  markdownTokenizer: {
+    name: "toggle",
+    level: "block",
+    start: (src: string) => {
+      const match = /(?:^|\n)<details/.exec(src);
+      return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
+    },
+    tokenize: (src: string, _tokens, lexer) => {
+      // No nested toggles: the first </details> closes the section.
+      const match = /^<details( open)?>[ \t]*\r?\n?<summary>([\s\S]*?)<\/summary>[ \t]*\r?\n([\s\S]*?)\r?\n?<\/details>[ \t]*(?:\r?\n|$)/.exec(src);
+      if (!match) return undefined;
+      return { type: "toggle", raw: match[0], open: Boolean(match[1]), summary: unescapeHtml(match[2].trim()), tokens: lexer.blockTokens(match[3].trim() || " ") };
+    },
+  },
+  parseMarkdown: (token, helpers) => {
+    const content = (helpers.parseBlockChildren ?? helpers.parseChildren)(token.tokens ?? []);
+    return { type: "toggle", attrs: { summary: token.summary, open: token.open }, content: content.length ? content : [{ type: "paragraph" }] };
+  },
+  renderMarkdown: (node, h) =>
+    `<details${node.attrs?.open ? " open" : ""}>\n<summary>${escapeHtml(String(node.attrs?.summary ?? ""))}</summary>\n\n${h.renderChildren(node.content ?? [], "\n\n").trim()}\n\n</details>`,
+});
+
 /** Everything a text page can contain, with its Markdown mapping. */
 export const markdownExtensions = () => [
   // No underline: Markdown has none (it would be stored as <u> HTML).
@@ -127,6 +225,8 @@ export const markdownExtensions = () => [
   Image.configure({ inline: false }),
   EmbedBlock,
   CodeFence,
+  Callout,
+  Toggle,
   Markdown.configure({ markedOptions: { gfm: true } }),
   MarkdownTextEscaping,
 ];

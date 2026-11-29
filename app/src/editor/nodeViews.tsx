@@ -1,4 +1,4 @@
-import { NodeViewWrapper, type Editor, type NodeViewProps } from "@tiptap/react";
+import { NodeViewContent, NodeViewWrapper, type Editor, type NodeViewProps } from "@tiptap/react";
 import { lazy, Suspense, useContext } from "react";
 import { ImageBlock } from "../components/ImageBlock";
 import { SchedulerBlock } from "../components/SchedulerBlock";
@@ -108,6 +108,69 @@ export const CodeFenceView = ({ node, editor, updateAttributes, deleteNode, getP
         onDelete={editable ? deleteNode : undefined}
       />
       </Suspense>
+    </NodeViewWrapper>
+  );
+};
+
+const CALLOUT_STYLE: Record<string, { icon: string; label: string }> = {
+  NOTE: { icon: "ℹ️", label: "Note" },
+  TIP: { icon: "💡", label: "Astuce" },
+  IMPORTANT: { icon: "❗", label: "Important" },
+  WARNING: { icon: "⚠️", label: "Attention" },
+  CAUTION: { icon: "⛔", label: "Danger" },
+};
+
+/** Callout: its icon (click to change the kind) and editable content. */
+export const CalloutView = ({ node, editor, updateAttributes }: NodeViewProps) => {
+  const kind = String(node.attrs.kind ?? "NOTE");
+  const style = CALLOUT_STYLE[kind] ?? CALLOUT_STYLE.NOTE;
+  const kinds = Object.keys(CALLOUT_STYLE);
+  return (
+    <NodeViewWrapper className="callout" data-callout={kind}>
+      <button
+        type="button"
+        contentEditable={false}
+        disabled={!editor.isEditable}
+        onClick={() => updateAttributes({ kind: kinds[(kinds.indexOf(kind) + 1) % kinds.length] })}
+        title={editor.isEditable ? `${style.label} · cliquer pour changer` : style.label}
+        aria-label={`Encadré ${style.label}${editor.isEditable ? " : changer le type" : ""}`}
+        className="callout-icon"
+      >
+        {style.icon}
+      </button>
+      <NodeViewContent className="callout-content" />
+    </NodeViewWrapper>
+  );
+};
+
+/** Toggle: a chevron that folds the content, and an editable title. */
+export const ToggleView = ({ node, editor, updateAttributes }: NodeViewProps) => {
+  const open = Boolean(node.attrs.open);
+  return (
+    <NodeViewWrapper className="toggle" data-open={open ? "true" : "false"}>
+      <div className="toggle-summary" contentEditable={false}>
+        <button
+          type="button"
+          onClick={() => updateAttributes({ open: !open })}
+          aria-expanded={open}
+          aria-label={open ? "Replier" : "Déplier"}
+          className="toggle-chevron"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+        </button>
+        {editor.isEditable ? (
+          <input
+            value={String(node.attrs.summary ?? "")}
+            onChange={(event) => updateAttributes({ summary: event.target.value })}
+            placeholder="Titre de la section"
+            aria-label="Titre de la section repliable"
+            className="toggle-title"
+          />
+        ) : (
+          <span className="toggle-title">{String(node.attrs.summary ?? "") || "Section"}</span>
+        )}
+      </div>
+      <NodeViewContent className="toggle-content" />
     </NodeViewWrapper>
   );
 };

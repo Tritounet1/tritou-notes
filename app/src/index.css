@@ -369,3 +369,46 @@
   content: "¶ ";
   @apply text-indigo-light;
 }
+
+/* Callout (GitHub alert) and toggle (details) blocks. */
+.doc-editor .callout {
+  @apply my-2 flex gap-2.5 rounded-xl px-3.5 py-3;
+  background: var(--color-indigo-tint);
+}
+.doc-editor .callout[data-callout="TIP"] { background: var(--color-neon-tint); }
+.doc-editor .callout[data-callout="IMPORTANT"] { background: var(--color-indigo-soft); }
+.doc-editor .callout[data-callout="WARNING"] { background: var(--color-coral-tint); }
+.doc-editor .callout[data-callout="CAUTION"] { background: var(--color-danger-tint); }
+.doc-editor .callout-icon {
+  @apply flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-base leading-none disabled:cursor-default;
+}
+.doc-editor .callout-content {
+  @apply min-w-0 flex-1;
+}
+.doc-editor .callout-content > * + * {
+  margin-top: 0.35rem;
+}
+.doc-editor .toggle {
+  @apply my-1;
+}
+.doc-editor .toggle-summary {
+  @apply flex items-center gap-1;
+}
+.doc-editor .toggle-chevron {
+  @apply flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition hover:bg-chip hover:text-ink;
+}
+.doc-editor .toggle-chevron svg {
+  @apply h-3.5 w-3.5 transition-transform;
+}
+.doc-editor .toggle[data-open="true"] .toggle-chevron svg {
+  transform: rotate(90deg);
+}
+.doc-editor .toggle-title {
+  @apply min-w-0 flex-1 bg-transparent font-semibold text-ink outline-none placeholder:text-muted/60;
+}
+.doc-editor .toggle-content {
+  @apply border-l border-line-soft pl-4 ml-3;
+}
+.doc-editor .toggle[data-open="false"] .toggle-content {
+  display: none;
+}

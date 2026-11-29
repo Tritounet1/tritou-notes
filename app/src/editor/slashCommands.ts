@@ -43,6 +43,14 @@ const SLASH_COMMANDS: SlashCommand[] = [
   { id: "bullets", label: "Liste à puces", description: "Liste simple", glyph: "•", group: "Blocs", keywords: ["list", "liste", "puces"], run: (e, r) => block(e, r).toggleBulletList().run() },
   { id: "numbers", label: "Liste numérotée", description: "Liste ordonnée", glyph: "1.", group: "Blocs", keywords: ["liste", "numero", "ordonnee"], run: (e, r) => block(e, r).toggleOrderedList().run() },
   { id: "quote", label: "Citation", description: "Mettre un passage en avant", glyph: "“", group: "Blocs", keywords: ["quote", "citation"], run: (e, r) => block(e, r).setBlockquote().run() },
+  {
+    id: "callout", label: "Encadré", description: "Note, astuce ou avertissement mis en avant", glyph: "💡", group: "Blocs", keywords: ["callout", "encadre", "note", "astuce", "attention"],
+    run: (e, r) => block(e, r).insertContent({ type: "callout", attrs: { kind: "TIP" }, content: [{ type: "paragraph" }] }).run(),
+  },
+  {
+    id: "toggle", label: "Section repliable", description: "Un titre qui déplie son contenu", glyph: "▸", group: "Blocs", keywords: ["toggle", "repliable", "details", "accordeon"],
+    run: (e, r) => block(e, r).insertContent({ type: "toggle", attrs: { summary: "", open: true }, content: [{ type: "paragraph" }] }).run(),
+  },
   { id: "divider", label: "Séparateur", description: "Ligne horizontale", glyph: "—", group: "Blocs", keywords: ["divider", "separateur", "ligne", "hr"], run: (e, r) => block(e, r).setHorizontalRule().run() },
   {
     id: "code", label: "Code", description: "Bloc de code avec coloration", glyph: "{}", group: "Blocs", keywords: ["code"],
