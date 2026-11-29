@@ -1,5 +1,6 @@
 import express, { Router } from "express";
 import {
+  undoAiTurn,
   createConversation,
   deleteConversation,
   generateImage,
@@ -37,6 +38,7 @@ router.get("/conversations/:id", canChat, getConversation);
 router.patch("/conversations/:id", canChat, renameConversation);
 router.delete("/conversations/:id", canChat, deleteConversation);
 router.post("/conversations/:id/messages", canChat, messageBody, sendMessage);
+router.post("/turns/:id/undo", canChat, undoAiTurn);
 router.get("/schedules", canChat, listAiSchedules);
 router.post("/schedules", canChat, postAiSchedule);
 router.patch("/schedules/:id", canChat, patchAiSchedule);

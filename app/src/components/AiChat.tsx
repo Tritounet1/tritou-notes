@@ -59,8 +59,16 @@ type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string }
   | { type: "action"; summary: string; ok: boolean }
-  | { type: "done"; messages: DisplayMessage[]; changedDocumentIds: number[]; treeChanged?: boolean; title?: string; usage?: Usage }
-  | { type: "error"; message: string; messages?: DisplayMessage[]; changedDocumentIds?: number[]; treeChanged?: boolean };
+  | { type: "done"; messages: DisplayMessage[]; turns?: AiTurn[]; changedDocumentIds: number[]; treeChanged?: boolean; title?: string; usage?: Usage }
+  | { type: "error"; message: string; messages?: DisplayMessage[]; turns?: AiTurn[]; changedDocumentIds?: number[]; treeChanged?: boolean };
+
+/** What one reply did to pages (it can be undone). */
+interface AiTurn {
+  id: number;
+  afterMessageId: number;
+  changes: { documentId: number; title: string; kind: "created" | "edited" | "trashed" }[];
+  undone_at: string | null;
+}
 
 const TOOL_LABELS: Record<string, string> = {
   list_pages: "Liste des pages",
@@ -205,6 +213,8 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [turns, setTurns] = useState<AiTurn[]>([]);
+  const [undoing, setUndoing] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
@@ -262,6 +272,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   useEffect(() => {
     if (activeId === null) {
       setMessages([]);
+      setTurns([]);
       setUsage(null);
       return;
     }
@@ -277,6 +288,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       })
       .then((data) => {
         setMessages(data.messages);
+        setTurns(data.turns ?? []);
         setModel(data.model ?? null);
         setUsage(data.tokens_in || data.tokens_out ? { tokensIn: data.tokens_in, tokensOut: data.tokens_out, cost: data.cost } : null);
       })
@@ -343,6 +355,33 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promptParam, status]);
 
+  /** Undoes what a reply did to pages (asks first when some of them changed since). */
+  const undoTurn = async (turn: AiTurn, force = false) => {
+    setUndoing(turn.id);
+    setError("");
+    try {
+      const res = await apiFetch(`/api/ai/turns/${turn.id}/undo`, { method: "POST", body: JSON.stringify({ force }) });
+      if (!res.ok) throw new Error(await errorMessage(res));
+      const result = await res.json();
+      if (!result.done) {
+        setUndoing(null);
+        const ok = await confirm({
+          title: "Annuler quand même ?",
+          message: `${result.modified.join(", ")} ${result.modified.length > 1 ? "ont été modifiées" : "a été modifiée"} depuis cette réponse. Annuler remettra la version d’avant la réponse et retirera ces modifications plus récentes (elles restent dans l’historique).`,
+        });
+        if (ok) await undoTurn(turn, true);
+        return;
+      }
+      setTurns((list) => list.map((item) => (item.id === turn.id ? { ...item, undone_at: new Date().toISOString() } : item)));
+      notifyDocumentsChanged();
+      if (result.documentIds?.length) onDocumentsChanged?.(result.documentIds);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "L’annulation a échoué.");
+    } finally {
+      setUndoing(null);
+    }
+  };
+
   const send = async (text = input) => {
     const content = text.trim();
     if ((!content && !files.length && !mentions.length) || sending) return;
@@ -406,6 +445,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           reply = { ...reply, tool: null, actions: [...reply.actions, { summary: event.summary, ok: event.ok }] };
         } else {
           if (event.messages) setMessages(event.messages);
+          if (event.turns) setTurns(event.turns);
           if (event.type === "done" && event.usage) setUsage(event.usage);
           // Short title written by the model for a new conversation.
           if (event.type === "done" && event.title) {
@@ -530,7 +570,34 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     </div>
   ) : (
     <div className={`flex flex-col gap-6 py-6 ${width}`}>
-      {messages.map((m) => (m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} />))}
+      {messages.map((m, index) => {
+        if (m.role === "user") return <UserMessage key={m.id} message={m} />;
+        // The reply's changes: the turn recorded right before this bubble's first message.
+        const previous = messages[index - 1];
+        const turn = turns.find((item) => item.afterMessageId < m.id && (!previous || item.afterMessageId >= previous.id));
+        return (
+          <div key={m.id} className="flex flex-col gap-2">
+            <AssistantMessage message={m} />
+            {turn && (
+              <div className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted">
+                {turn.undone_at ? (
+                  <span>↩ Modifications annulées</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={undoing !== null}
+                    onClick={() => void undoTurn(turn)}
+                    title={turn.changes.map((change) => `${change.kind === "created" ? "Créée" : change.kind === "trashed" ? "Mise à la corbeille" : "Modifiée"} : ${change.title || "Sans titre"}`).join("\n")}
+                    className="cursor-pointer rounded-lg border border-line-strong bg-paper px-2.5 py-1 font-medium text-ink-2 hover:bg-paper-soft hover:text-ink disabled:opacity-50"
+                  >
+                    {undoing === turn.id ? "Annulation…" : `↩ Annuler les modifications (${turn.changes.length} page${turn.changes.length > 1 ? "s" : ""})`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
       {sending && (
         <LiveReplyView
           text={live?.text ?? ""}

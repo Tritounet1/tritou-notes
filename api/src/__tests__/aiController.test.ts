@@ -146,7 +146,7 @@ describe("conversations", () => {
     db.aiMessage.findMany.mockResolvedValue([{ id: 1 }]);
     const { json } = await call(ai.getConversation);
     expect(db.conversation.findFirst.mock.calls[0][0].where).toEqual({ id: 12, authorId: 7 });
-    expect(json).toHaveBeenCalledWith({ id: 12, title: "T", document: { id: 3, title: "Notes", type: "TEXT" }, messages: [{ shown: { id: 1 } }] });
+    expect(json).toHaveBeenCalledWith({ id: 12, title: "T", document: { id: 3, title: "Notes", type: "TEXT" }, messages: [{ shown: { id: 1 } }], turns: [] });
   });
 
   it("hides other users' conversations", async () => {
@@ -254,7 +254,7 @@ describe("sendMessage", () => {
     // Only the final `updated_at` touch, no title.
     expect(db.conversation.update).toHaveBeenCalledTimes(1);
     expect(db.conversation.update.mock.calls[0][0].data).toHaveProperty("updated_at");
-    expect(events()).toEqual([{ type: "done", messages: [], changedDocumentIds: [], treeChanged: false }]);
+    expect(events()).toEqual([{ type: "done", messages: [], turns: [], changedDocumentIds: [], treeChanged: false }]);
   });
 
   it("titles a new conversation with the first 60 characters and streams emitted events", async () => {
@@ -270,7 +270,7 @@ describe("sendMessage", () => {
     expect(mocks.runTurn.mock.calls[0][0].userMessage).toEqual({ role: "user", content: "b".repeat(80) });
     expect(events()).toEqual([
       { type: "text", text: "Ok" },
-      { type: "done", messages: [{ shown: { id: 1 } }], changedDocumentIds: [3], treeChanged: true },
+      { type: "done", messages: [{ shown: { id: 1 } }], turns: [], changedDocumentIds: [3], treeChanged: true },
     ]);
     expect(res.end).toHaveBeenCalled();
   });
@@ -335,7 +335,7 @@ describe("sendMessage", () => {
     const next = await send({ text: "Salut" }, res);
     expect(next).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalled();
-    expect(events()).toEqual([{ type: "error", message: "OpenRouter : Provider overloaded", messages: [], changedDocumentIds: [5], treeChanged: false }]);
+    expect(events()).toEqual([{ type: "error", message: "OpenRouter : Provider overloaded", messages: [], turns: [], changedDocumentIds: [5], treeChanged: false }]);
     expect(res.end).toHaveBeenCalled();
   });
 

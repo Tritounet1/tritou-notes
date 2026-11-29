@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { mentionedPageParts, conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
+import { recordTurn, turnsOf, undoTurn } from "../services/aiUndoService";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -146,7 +147,7 @@ export const getConversation = async (req: Request<{ id: string }>, res: Respons
   try {
     const { document, ...conversation } = await ownConversation(req);
     const rows = await prisma.aiMessage.findMany({ where: { conversationId: conversation.id }, orderBy: { id: "asc" } });
-    res.json({ ...conversation, document, messages: toDisplayMessages(rows) });
+    res.json({ ...conversation, document, messages: toDisplayMessages(rows), turns: await turnsOf(conversation.id) });
   } catch (error) {
     next(error);
   }
@@ -243,7 +244,11 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     const abort = new AbortController();
     res.on("close", () => !res.writableEnded && abort.abort());
 
+    // What this reply does to pages is recorded at the end, so it can be undone from the chat.
+    const startedAt = new Date(Date.now() - 1);
+    const lastRow = await prisma.aiMessage.findFirst({ where: { conversationId: conversation.id }, orderBy: { id: "desc" }, select: { id: true } });
     const finish = async (usage?: { tokensIn: number; tokensOut: number; cost: number }) => {
+      if (ctx.changed.size) await recordTurn(conversation.id, lastRow?.id ?? 0, startedAt, [...ctx.changed]).catch((error) => console.error("Could not record the reply's changes:", error));
       const updated = await prisma.conversation.update({
         where: { id: conversation.id },
         data: {
@@ -254,6 +259,7 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
       const rows = await prisma.aiMessage.findMany({ where: { conversationId: conversation.id }, orderBy: { id: "asc" } });
       return {
         messages: toDisplayMessages(rows),
+        turns: await turnsOf(conversation.id),
         changedDocumentIds: [...ctx.changed],
         treeChanged: Boolean(ctx.treeChanged),
         ...(typeof updated?.tokens_in === "number" && { usage: { tokensIn: updated.tokens_in, tokensOut: updated.tokens_out, cost: updated.cost } }),
@@ -284,6 +290,15 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     next(error);
   } finally {
     if (locked !== undefined) busyConversations.delete(locked);
+  }
+};
+
+/** Undoes what an assistant reply did to pages ({ force } also undoes pages edited since). */
+export const undoAiTurn = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    res.json(await undoTurn(parseInt(req.params.id, 10), req.user.id, req.body?.force === true));
+  } catch (error) {
+    next(error);
   }
 };
 

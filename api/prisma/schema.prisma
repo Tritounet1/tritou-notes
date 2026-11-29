@@ -206,6 +206,7 @@ model Conversation {
   created_at DateTime    @default(now())
   updated_at DateTime    @default(now()) @updatedAt
   messages   AiMessage[]
+  turns      AiTurn[]
   schedules  AiSchedule[]
 
   @@index([documentId])
@@ -471,4 +472,19 @@ model NotificationChannel {
   created_at DateTime    @default(now())
 
   @@index([userId])
+}
+
+// What one assistant reply did to pages, so it can be undone from the chat.
+model AiTurn {
+  id             Int          @id @default(autoincrement())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId Int
+  /// The reply's messages have ids above this one.
+  afterMessageId Int
+  started_at     DateTime     @default(now())
+  /// [{ documentId, title, kind: created | edited | trashed, versionId?, last_update }]
+  changes        Json
+  undone_at      DateTime?
+
+  @@index([conversationId])
 }
