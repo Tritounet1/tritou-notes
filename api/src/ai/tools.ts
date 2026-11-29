@@ -4,6 +4,7 @@ import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { resolveFolder } from "../utils/folderTree";
 import type { ToolDefinition } from "./openrouter";
 import { can, label, positiveInt, requirePermission, string, ToolError, type Tool, type ToolContext, type ToolResult } from "./toolKit";
+import { pageExtraTools } from "./pageExtraTools";
 import { scheduleTools } from "./scheduleTools";
 import { todoExtras, todosOf, withExtras } from "../utils/todos";
 import { scrapingTools } from "./scrapingTools";
@@ -108,20 +109,21 @@ const pageTools: Record<string, Tool> = {
   read_page: {
     definition: {
       name: "read_page",
-      description: "Lit une page : titre, type, parents, sous-pages et contenu (`text` en Markdown pour TEXT, `todos` pour TODO, `cells` pour EXCEL).",
+      description: "Lit une page : titre, type, parents, sous-pages, pages qui la mentionnent (backlinks) et contenu (`text` en Markdown pour TEXT, `todos` pour TODO, `cells` pour EXCEL).",
       parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     },
     run: async ({ id }) => {
       const page = await findPage(id);
-      const [ancestors, children] = await Promise.all([
+      const [ancestors, children, backlinks] = await Promise.all([
         ancestorsOf(page.parentId),
         prisma.document.findMany({ where: { parentId: page.id, deleted_at: null }, select: { id: true, title: true, type: true } }),
+        prisma.document.findMany({ where: { id: { not: page.id }, text: { contains: `](/document/${page.id})` }, deleted_at: null }, select: { id: true, title: true }, take: 50 }),
       ]);
       if (page.type !== "TEXT") {
         // Structured pages are returned parsed, so the model never edits raw JSON.
         const content = page.type === "TODO" ? { todos: todosOf(page.text) } : { cells: parseJson<Cells>(page.text, {}) };
         return {
-          output: { id: page.id, title: page.title, type: page.type, public: page.public, parentId: page.parentId, path: ancestors.map((a) => a.title), children, ...content },
+          output: { id: page.id, title: page.title, type: page.type, public: page.public, parentId: page.parentId, path: ancestors.map((a) => a.title), children, backlinks, ...content },
           summary: `Page lue : ${label(page.title)}`,
         };
       }
@@ -135,6 +137,7 @@ const pageTools: Record<string, Tool> = {
           parentId: page.parentId,
           path: ancestors.map((a) => a.title),
           children,
+          backlinks,
           text: truncated ? page.text.slice(0, MAX_READ_CHARS) : page.text,
           ...(truncated && { note: `Contenu tronqué à ${MAX_READ_CHARS} caractères sur ${page.text.length}.` }),
         },
@@ -419,7 +422,7 @@ const pageTools: Record<string, Tool> = {
 
 };
 
-const tools: Record<string, Tool> = { ...pageTools, ...workspaceTools, ...scrapingTools, ...scheduleTools };
+const tools: Record<string, Tool> = { ...pageTools, ...pageExtraTools, ...workspaceTools, ...scrapingTools, ...scheduleTools };
 
 export const toolDefinitions: ToolDefinition[] = Object.values(tools).map(({ definition }) => ({ type: "function", function: definition }));
 

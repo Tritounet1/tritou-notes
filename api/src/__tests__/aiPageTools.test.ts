@@ -83,12 +83,12 @@ describe("list_pages and search_pages", () => {
 describe("read_page", () => {
   it("returns a text page with its path and children", async () => {
     pages(page({ id: 3, parentId: 2, text: "Corps" }), page({ id: 2, title: "Parent", parentId: 1 }), page({ id: 1, title: "Racine" }));
-    db.document.findMany.mockResolvedValue([{ id: 4, title: "Enfant", type: "TODO" }]);
+    db.document.findMany.mockImplementation(async ({ where }: { where: { text?: unknown } }) => (where.text ? [{ id: 8, title: "Mentionne" }] : [{ id: 4, title: "Enfant", type: "TODO" }]));
     const result = await run("read_page", { id: 3 });
     expect(result).toEqual({
       ok: true,
       summary: "Page lue : « Notes »",
-      output: { id: 3, title: "Notes", type: "TEXT", public: false, parentId: 2, path: ["Racine", "Parent"], children: [{ id: 4, title: "Enfant", type: "TODO" }], text: "Corps" },
+      output: { id: 3, title: "Notes", type: "TEXT", public: false, parentId: 2, path: ["Racine", "Parent"], children: [{ id: 4, title: "Enfant", type: "TODO" }], backlinks: [{ id: 8, title: "Mentionne" }], text: "Corps" },
     });
     expect(db.document.findMany).toHaveBeenCalledWith({ where: { parentId: 3, deleted_at: null }, select: { id: true, title: true, type: true } });
   });

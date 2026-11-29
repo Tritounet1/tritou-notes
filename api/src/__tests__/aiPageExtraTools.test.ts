@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { db, resetDatabase } from "./helpers/database";
+vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
+vi.mock("../config/queue", () => ({ scrapeQueue: {}, appQueue: {} }));
+import { runTool, type ToolContext } from "../ai/tools";
+
+const ctx = (overrides: Partial<ToolContext> = {}): ToolContext => ({ userId: 7, isAdmin: true, permissions: null, changed: new Set(), ...overrides });
+const run = (name: string, args: unknown, context = ctx()) => runTool(name, JSON.stringify(args), context);
+const page = { id: 3, title: "Notes", text: "Actuel", type: "TEXT", public: false, deleted_at: null, last_update: new Date(), lastEditorId: 7, authorId: 7 };
+
+beforeEach(() => {
+  resetDatabase();
+  db.document.findFirst.mockResolvedValue(page);
+  db.user.findFirst.mockResolvedValue({ id: 7 });
+});
+
+describe("page extra tools", () => {
+  it("lists the agenda, late tasks first", async () => {
+    db.document.findMany.mockResolvedValue([
+      { id: 5, title: "Courses", icon: null, text: JSON.stringify({ todos: [{ id: "a", title: "Pain", completed: false, due: "2099-01-01" }, { id: "b", title: "Vieux", completed: false, due: "2000-01-01" }, { id: "c", title: "Rien", completed: false }] }) },
+    ]);
+    const result = await run("list_agenda", {});
+    const tasks = (result.output as { tasks: { title: string; overdue: boolean }[] }).tasks;
+    expect(tasks.map((task) => [task.title, task.overdue])).toEqual([["Vieux", true], ["Pain", false]]);
+  });
+
+  it("sets a page's icon and cover, refusing invalid ones", async () => {
+    const changes = ctx();
+    expect(await run("set_page_appearance", { id: 3, icon: "🚀", cover: "ocean" }, changes)).toMatchObject({ ok: true });
+    expect(db.document.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ icon: "🚀", cover: "ocean" }) }));
+    expect(changes.changed.has(3)).toBe(true);
+    expect(await run("set_page_appearance", { id: 3, cover: "http://insecure.example/x.png" })).toMatchObject({ ok: false, summary: expect.stringContaining("Couverture invalide") });
+    expect(await run("set_page_appearance", { id: 3, icon: "🚀" }, ctx({ isAdmin: false, permissions: { modifyDocument: false } as never }))).toMatchObject({ ok: false });
+  });
+
+  it("lists versions and restores one of the page", async () => {
+    db.documentHistory.findMany.mockResolvedValue([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), title: "Notes", text: "Ancien texte", author: { username: "admin" } }]);
+    expect((await run("list_versions", { id: 3 })).output).toEqual([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), author: "admin", title: "Notes", preview: "Ancien texte", length: 12 }]);
+
+    db.documentHistory.findFirst.mockResolvedValueOnce({ id: 11, documentId: 3, title: "Notes", text: "Ancien texte", created_at: new Date("2026-11-28T10:00:00Z") });
+    expect(await run("restore_version", { id: 3, versionId: 11 })).toMatchObject({ ok: true });
+    expect(db.document.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ text: "Ancien texte" }) }));
+    expect(db.documentHistory.findFirst).toHaveBeenCalledWith({ where: { id: 11, documentId: 3 } });
+
+    db.documentHistory.findFirst.mockResolvedValueOnce(null);
+    expect(await run("restore_version", { id: 3, versionId: 99 })).toMatchObject({ ok: false });
+  });
+
+  it("lists the user's own notifications", async () => {
+    db.notification.findMany.mockResolvedValue([{ id: 1, title: "Rappel", body: "", link: null, read_at: null, created_at: new Date() }]);
+    const result = await run("list_notifications", { unreadOnly: true });
+    expect(db.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 7, read_at: null } }));
+    expect((result.output as { read: boolean }[])[0].read).toBe(false);
+  });
+});

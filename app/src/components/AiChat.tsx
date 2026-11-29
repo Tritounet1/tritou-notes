@@ -104,6 +104,11 @@ const TOOL_LABELS: Record<string, string> = {
   list_ai_schedules: "Lecture des tâches planifiées",
   create_ai_schedule: "Planification d’une tâche",
   delete_ai_schedule: "Suppression d’une tâche planifiée",
+  list_agenda: "Lecture de l’agenda",
+  set_page_appearance: "Apparence de la page",
+  list_versions: "Lecture de l’historique",
+  restore_version: "Restauration d’une version",
+  list_notifications: "Lecture des notifications",
   list_users: "Lecture des utilisateurs",
   update_user_permissions: "Mise à jour des permissions",
 };
