@@ -1,4 +1,5 @@
 import { Worker } from "bullmq";
+import { OUTLINE_CODE } from "./scraping/outline";
 import dotenv from "dotenv";
 import { existsSync, writeFileSync } from "node:fs";
 dotenv.config();
@@ -162,6 +163,22 @@ const recordFailure = async (instance: InstanceRow, schedulerId: number | null, 
   }
 };
 
+/**
+ * Describes a page's structure for the assistant (inspect_page): the outline code runs in the
+ * same sandbox as scrapers, with JavaScript rendering; no scraper is needed, nothing is archived.
+ */
+const inspectInstance = async (instanceId: number) => {
+  const instance = await prisma.instanceScrape.findFirst({ where: { id: instanceId } });
+  if (!instance) return;
+  await prisma.instanceScrape.update({ where: { id: instanceId }, data: { status: "WORKING", last_update: new Date() } });
+  try {
+    const response = await scrapeWithBrowser(instance.url, OUTLINE_CODE, true);
+    await prisma.instanceScrape.update({ where: { id: instanceId }, data: { status: "FINISHED", last_update: new Date(), response } });
+  } catch (error) {
+    await prisma.instanceScrape.update({ where: { id: instanceId }, data: { status: "ERROR", last_update: new Date(), response: { error: errorMessage(error) } } }).catch(() => {});
+  }
+};
+
 /** Extra attempts for a scheduler URL that fails, and the wait before each one. */
 const RETRIES = Number(process.env.SCRAPE_RETRIES ?? 2);
 const RETRY_DELAY_MS = Number(process.env.SCRAPE_RETRY_DELAY_MS ?? 30_000);
@@ -306,6 +323,7 @@ const worker = new Worker(
   async (job) => {
     if (job.data.schedulerId) return runScheduler(job.data.schedulerId, Boolean(job.data.manual));
     if (job.data.id) return scrapeInstance(job.data.id, null);
+    if (job.data.inspectId) return inspectInstance(job.data.inspectId);
     console.log("Unknown job type: ", job.name, job.data);
   },
   { connection, concurrency: 1, autorun: false },

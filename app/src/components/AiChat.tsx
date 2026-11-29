@@ -326,6 +326,23 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     if (id === activeId) setActiveId(isPage ? null : (rest[0]?.id ?? null));
   };
 
+  // /assistant?prompt=…: sent once the assistant is ready (e.g. "Créer avec l'assistant" on Scrapers).
+  const promptParam = variant === "page" ? searchParams.get("prompt") : null;
+  const promptSent = useRef(false);
+  useEffect(() => {
+    if (!promptParam || promptSent.current || !status) return;
+    promptSent.current = true;
+    setSearchParams((params) => {
+      params.delete("prompt");
+      return params;
+    }, { replace: true });
+    // Without a configured model, the request waits in the field.
+    if (status.configured) void send(promptParam);
+    else setInput(promptParam);
+    // send reads the latest state when it runs; it is only triggered once here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promptParam, status]);
+
   const send = async (text = input) => {
     const content = text.trim();
     if ((!content && !files.length && !mentions.length) || sending) return;

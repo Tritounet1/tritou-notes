@@ -40,7 +40,7 @@ const Icon = ({ d, className = "w-4 h-4" }: { d: string; className?: string }) =
 
 export const ScrapersPage = () => {
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, isAdmin } = useAuth();
   const [scrapers, setScrapers] = useState<Scraper[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -105,6 +105,16 @@ export const ScrapersPage = () => {
   };
 
   const canModify = hasPermission("modifyScraper");
+  // "Créer avec l'assistant": the page to scrape and what to get from it.
+  const [assisted, setAssisted] = useState<{ url: string; goal: string } | null>(null);
+  const startAssisted = () => {
+    if (!assisted?.url.trim()) return;
+    const prompt =
+      `Crée un scraper pour ${assisted.url.trim()}${assisted.goal.trim() ? ` qui récupère : ${assisted.goal.trim()}` : ""}. ` +
+      "Inspecte d’abord la page (inspect_page), écris le code, crée le scraper et active-le, puis teste-le avec run_scrape et wait_for_instance. " +
+      "Corrige le code tant que les champs ne sont pas bons, propose un display_template adapté, et donne-moi le lien du scraper à la fin.";
+    navigate(`/assistant?prompt=${encodeURIComponent(prompt)}`);
+  };
   const query = search.trim().toLowerCase();
   const shown = scrapers.filter((s) => {
     if (filter === "active" && s.status !== "ACTIVE") return false;
@@ -129,6 +139,12 @@ export const ScrapersPage = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && hasPermission("useAiChatBot") && (
+            <button type="button" onClick={() => setAssisted({ url: "", goal: "" })} className="btn-secondary">
+              <Icon d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" />
+              Créer avec l’assistant
+            </button>
+          )}
           {canModify && (
             <button
               type="button"
@@ -279,6 +295,35 @@ export const ScrapersPage = () => {
       )}
 
       {/* Modal de création */}
+      {assisted && (
+        <Dialog onClose={() => setAssisted(null)} className="modal max-w-md" label="Créer un scraper avec l’assistant">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              startAssisted();
+            }}
+            className="flex flex-col gap-4 p-6"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="section-title">Créer avec l’assistant</h2>
+              <p className="text-[13px] text-muted">L’assistant ouvre la page, en étudie la structure, écrit le scraper puis le teste jusqu’à obtenir les bons champs.</p>
+            </div>
+            <label className="label">
+              Page à scraper
+              <input autoFocus required type="url" value={assisted.url} onChange={(event) => setAssisted({ ...assisted, url: event.target.value })} placeholder="https://…" className="input" />
+            </label>
+            <label className="label">
+              Ce que vous voulez récupérer
+              <textarea value={assisted.goal} onChange={(event) => setAssisted({ ...assisted, goal: event.target.value })} rows={3} placeholder="Ex. : le nom, le prix et la photo de chaque produit" className="input min-h-[80px] py-2" />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAssisted(null)} className="btn-secondary">Annuler</button>
+              <button type="submit" className="btn-primary">Lancer l’assistant</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+
       {showModal && (
         <Dialog onClose={() => setShowModal(false)} className="modal max-w-md" label="Nouveau scraper">
             <div className="px-6 pt-5 pb-4 border-b border-line-soft flex items-center justify-between">

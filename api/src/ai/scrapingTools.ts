@@ -3,6 +3,7 @@ import { prisma } from "../config/prismaClient";
 import type { Prisma } from "../generated/prisma/client";
 import { assertScrapableUrl } from "../scraping/networkGuard";
 import { createInstance } from "../services/instanceService";
+import { scrapeQueue } from "../config/queue";
 import { assertValidCron, deleteScheduler, runSchedulerNow, updateScheduler } from "../services/schedulerService";
 import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
 import { schedulerChanges } from "../services/changesService";
@@ -499,6 +500,38 @@ export const scrapingTools: Record<string, Tool> = {
       const instance = await prisma.instanceScrape.findUnique({ where: { id: positiveInt(id, "instance") }, include: { scraper: { select: { id: true, name: true } } } });
       if (!instance) throw new ToolError(`L’instance ${id} n’existe pas.`);
       return { output: instance, summary: `Instance lue : ${instance.url}` };
+    },
+  },
+
+  inspect_page: {
+    definition: {
+      name: "inspect_page",
+      description:
+        "Ouvre une page (JavaScript exécuté) et décrit sa structure pour écrire un scraper : blocs répétés (sélecteur tag.classes, nombre, exemple de texte, lien, image, prix), titres, données JSON-LD, méta, extrait HTML. " +
+        "Pour créer un scraper : inspect_page, puis create_scraper avec le code, update_scraper pour l’activer (status ACTIVE), run_scrape + wait_for_instance pour vérifier, et corrige jusqu’à obtenir les bons champs.",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    },
+    run: async ({ url }, ctx) => {
+      requirePermission(ctx, "useScraper");
+      const link = absoluteUrl(url);
+      const instance = await prisma.instanceScrape.create({ data: { url: assertScrapableUrl(link) } });
+      await scrapeQueue.add("inspect-url", { inspectId: instance.id });
+      try {
+        const deadline = Date.now() + 75_000;
+        for (;;) {
+          const current = await prisma.instanceScrape.findUnique({ where: { id: instance.id }, select: { status: true, response: true } });
+          if (current?.status === "FINISHED") {
+            const outline = JSON.stringify(current.response);
+            return { output: outline.length > 16_000 ? JSON.parse(JSON.stringify({ ...(current.response as object), bodyExcerpt: "(tronqué)" })) : current.response, summary: `Page inspectée : ${new URL(link).host}` };
+          }
+          if (current?.status === "ERROR") throw new ToolError(`La page n’a pas pu être ouverte : ${String((current.response as { error?: unknown } | null)?.error ?? "erreur")}`);
+          if (Date.now() > deadline) throw new ToolError("La page met trop de temps à charger.");
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+      } finally {
+        // An inspection leaves no instance behind.
+        await prisma.instanceScrape.delete({ where: { id: instance.id } }).catch(() => undefined);
+      }
     },
   },
 
