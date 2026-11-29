@@ -4,6 +4,20 @@ Limites connues et pistes d'amélioration, à reprendre plus tard.
 
 ## Améliorations prévues
 
+### En cours (demandé, pas terminé)
+- [ ] **Base alimentée par un planificateur : interface.** L’API est faite (`api/src/services/databaseFeedService.ts`, `PUT /api/documents/:id/source`, `POST /api/documents/:id/sync`, synchro à chaque exécution). Il manque dans `DatabaseEditor` un bouton « Alimenter depuis un planificateur » (choix du planificateur, bandeau « dernière mise à jour », Synchroniser / Délier) et un outil pour l’assistant.
+- [ ] **Pagination automatique du scraping** : suivre « page suivante » jusqu’à N pages (réglage du planificateur ou du scraper, sélecteur du lien suivant, garde réseau à chaque page).
+- [ ] **Ajout rapide de tâche** : raccourci PWA « Ajouter une tâche » (manifest `shortcuts`), page `/quick-add` minimale (liste cible, échéance), raccourci clavier global.
+
+### Autres pistes
+- [ ] Sauvegardes automatiques et test de restauration ; authentification à deux facteurs ; journal d’audit ; export complet de l’espace en .zip.
+- [ ] Blocs synchronisés, colonnes côte à côte, équations (KaTeX) et diagrammes Mermaid, verrouillage d’une page.
+- [ ] Formulaire public qui ajoute une ligne à une base.
+- [ ] Proxy d’images, scraping connecté (identifiants chiffrés), détection des scrapers cassés, webhook entrant pour lancer un planificateur.
+- [ ] Réponses de l’assistant avec sources, mémoire de l’assistant, mode vocal, résumé hebdomadaire.
+- [ ] Partager vers Tritou (Web Share Target), flux iCal des échéances, création de note par e-mail.
+- [ ] Observabilité (temps des requêtes, files BullMQ), découper `AiChat.tsx` et `ScraperPage.tsx`.
+
 ### To-do
 - [ ] **Tâches récurrentes** (chaque lundi, chaque mois) : recréer la tâche cochée avec l’échéance suivante.
 - [ ] **Saisie rapide en langage naturel** : « appeler le garage demain 18h !haute » remplit échéance et priorité.
