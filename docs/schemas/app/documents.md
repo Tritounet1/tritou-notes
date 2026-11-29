@@ -38,6 +38,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 `&`, `<` et `>` restent lisibles dans le Markdown enregistré sauf quand ils formeraient une entité ou une balise HTML. Le HTML brut n’est pas conservé (il était déjà ignoré à l’affichage).
 
+## Export et import
+
+Le bouton « Exporter » d’une page télécharge du Markdown pour les pages texte et to-do, ou du CSV pour les tableurs, et propose un PDF via l’impression du navigateur (feuille `@media print` qui n’imprime que la page). À l’export, les blocs de l’app deviennent des liens absolus (sous-pages, planificateurs, liens web) ou une note (images). « Importer » dans la barre latérale accepte des fichiers `.md`, `.csv` (qui deviennent des tableurs) ou un export Notion `.zip` au format « Markdown & CSV ». L’import recrée l’arborescence (sous-pages dans le dossier de leur page), réécrit les liens entre fichiers vers les nouvelles pages et envoie les images dans leur page. L’import se fait dans le navigateur avec les routes existantes (`app/src/components/ImportDialog.tsx`, `app/src/utils/importExport.ts`).
+
 ## Blocs de code
 
 La commande `/code` (ou ` ``` ` en début de ligne) insère un bloc dédié, éditable avec CodeMirror. La barre d’outils en haut à droite propose un langage, la copie de tout le contenu et un menu de suppression. Le langage est enregistré dans la clôture Markdown, par exemple ` ```python `. La coloration est chargée à la demande ; les blocs sans langage restent en texte brut. Les lecteurs peuvent copier le code, mais ne peuvent pas le modifier. La clôture est allongée si le contenu contient lui-même une ligne de triples accents graves.

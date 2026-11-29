@@ -13,6 +13,7 @@ import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
 import { docTypeStyles } from "./utils/docTypes";
 import { coverStyle } from "./utils/covers";
 import { CoverPicker, IconPicker } from "./components/PageAppearance";
+import { ExportMenu } from "./components/ExportMenu";
 import { TextDocumentEditor } from "./editor/lazyEditor";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 
@@ -131,7 +132,7 @@ export const DocumentPage = () => {
       {showMoveModal && (
         <MovePageModal documentId={document.id} currentParentId={document.parentId} currentFolderId={document.folderId} onMoved={handleMoved} onClose={() => setShowMoveModal(false)} />
       )}
-      <div className="min-w-0 flex-[999_1_540px] xl:h-full xl:overflow-y-auto">
+      <div className="print-area min-w-0 flex-[999_1_540px] xl:h-full xl:overflow-y-auto">
         {isAuthenticated ? (
           <header className="flex flex-wrap items-center justify-between gap-2.5 py-2.5 pl-5 pr-4">
             <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
@@ -180,6 +181,7 @@ export const DocumentPage = () => {
                   <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 13h6M13 10l3 3-3 3" /></svg>
                 </button>
               )}
+              <ExportMenu title={title} type={document.type} text={text} subPages={document.children ?? []} />
               <button type="button" onClick={handleOpenHistory} aria-label="Historique des versions" title="Historique des versions" className="icon-btn h-[34px] w-[34px] rounded-[9px] text-ink-2">
                 <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
               </button>

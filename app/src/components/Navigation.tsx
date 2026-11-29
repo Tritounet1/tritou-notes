@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { NotificationBell } from "./NotificationBell";
+import { ImportDialog } from "./ImportDialog";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -37,6 +39,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   const { isAuthenticated, logout, user, isAdmin, hasPermission } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [importing, setImporting] = useState(false);
   if (!isAuthenticated) {
     return null;
   }
@@ -128,6 +131,17 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         {navItem("/settings", icons.settings, "Paramètres")}
       </div>
 
+      {hasPermission("createDocument") && importing && <ImportDialog onClose={() => setImporting(false)} />}
+      {hasPermission("createDocument") && (
+        <button
+          type="button"
+          onClick={() => setImporting(true)}
+          className="-mb-3 flex items-center justify-center gap-1.5 min-h-8 rounded-[10px] text-xs font-medium text-muted hover:text-ink transition cursor-pointer"
+        >
+          <Icon d="M12 20V9M7 14l5-5 5 5M5 4h14" className="w-3.5 h-3.5" />
+          Importer (Markdown, CSV, Notion)
+        </button>
+      )}
       {hasPermission("createDocument") && (
         <button
           type="button"

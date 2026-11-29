@@ -412,3 +412,31 @@
 .doc-editor .toggle[data-open="false"] .toggle-content {
   display: none;
 }
+
+/* PDF export (print): the page alone, without the app around it. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .print-area header,
+  .print-area [role="alert"],
+  .block-handle,
+  .print-area button[aria-label="Changer l’icône de la page"] ~ *,
+  .print-area .group > .absolute {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+}
