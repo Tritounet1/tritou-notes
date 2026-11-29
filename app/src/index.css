@@ -574,3 +574,14 @@ body.col-resizing {
 .collaboration-carets__selection {
   opacity: 0.25;
 }
+
+/* Passages with a comment thread. */
+.doc-editor .comment-highlight {
+  border-bottom: 2px solid var(--color-coral);
+  background: color-mix(in srgb, var(--color-coral-tint) 70%, transparent);
+  cursor: pointer;
+}
+.doc-editor .comment-highlight.is-active {
+  background: var(--color-coral-tint);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-coral) 35%, transparent);
+}

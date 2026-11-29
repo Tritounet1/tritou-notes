@@ -32,6 +32,7 @@ model User {
   aiSchedules       AiSchedule[]
   favoritePages     DocumentFavorite[]
   pageVisits        DocumentVisit[]
+  comments          Comment[]
 }
 
 model Document {
@@ -60,6 +61,7 @@ model Document {
   todoReminders     TodoReminder[]
   favorites         DocumentFavorite[]
   visits            DocumentVisit[]
+  comments          Comment[]
   // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
   // page that was trashed, restored with its sub-pages. Purged after 30 days.
   deleted_at        DateTime?
@@ -421,4 +423,26 @@ model DocumentVisit {
   @@id([userId, documentId])
   @@index([userId, visited_at])
   @@index([documentId])
+}
+
+// Comments on a page: a thread is a root comment (on a quoted passage, or the whole page) and
+// its replies. The passage is found again by its text (pages stay plain Markdown).
+model Comment {
+  id          Int       @id @default(autoincrement())
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId  Int
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorId    Int?
+  parent      Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId    Int?
+  replies     Comment[] @relation("CommentReplies")
+  body        String
+  /// The commented passage (root comments only).
+  quote       String?
+  resolved_at DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  @@index([documentId, created_at])
+  @@index([parentId])
 }

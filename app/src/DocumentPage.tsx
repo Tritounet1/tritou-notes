@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { MovePageModal, type PageLocation } from "./components/MovePageModal";
@@ -15,6 +15,7 @@ import { coverStyle } from "./utils/covers";
 import { CoverPicker, IconPicker } from "./components/PageAppearance";
 import { ExportMenu } from "./components/ExportMenu";
 import { TemplatePicker } from "./components/TemplatePicker";
+import { CommentsPanel, type CommentThread } from "./components/CommentsPanel";
 import { CollabPresence } from "./components/CollabPresence";
 import { userColor } from "./editor/collab";
 import { useCollab } from "./hooks/useCollab";
@@ -63,6 +64,44 @@ export const DocumentPage = () => {
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showAiChat, setShowAiChat] = useState(false);
+  // Comment threads (signed-in readers): the panel, the passage being commented, the open thread.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedComment = Number(searchParams.get("comment")) || null;
+  const [showComments, setShowComments] = useState(Boolean(linkedComment));
+  const [threads, setThreads] = useState<CommentThread[]>([]);
+  const [draftQuote, setDraftQuote] = useState<string | null>(null);
+  const [activeComment, setActiveComment] = useState<number | null>(linkedComment);
+  const documentLoaded = document?.id ?? null;
+  const loadComments = useCallback(() => {
+    if (!isAuthenticated || documentLoaded === null) return;
+    apiFetch(`/api/comments?documentId=${documentLoaded}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then(setThreads)
+      .catch(() => undefined);
+  }, [isAuthenticated, documentLoaded]);
+  useEffect(() => {
+    loadComments();
+  }, [loadComments]);
+  // Opened from a notification (?comment=id): the panel shows that thread.
+  useEffect(() => {
+    if (!linkedComment) return;
+    setShowComments(true);
+    setShowAiChat(false);
+    setActiveComment(linkedComment);
+    setSearchParams((params) => {
+      params.delete("comment");
+      return params;
+    }, { replace: true });
+  }, [linkedComment, setSearchParams]);
+  const openComments = (quote: string | null, threadId: number | null = null) => {
+    setShowComments(true);
+    setShowAiChat(false);
+    setDraftQuote(quote);
+    setActiveComment(threadId);
+  };
+  const plainText = text.replace(/[*_`~]/g, "");
+  const isAnchored = (quote: string) => plainText.includes(quote.split("\n").map((line) => line.trim()).find(Boolean) ?? quote);
+  const openThreads = threads.filter((thread) => !thread.resolved_at);
 
   const handleOpenHistory = () => {
     // Pending edits are saved first: the versions and "now" are then what is stored.
@@ -225,6 +264,17 @@ export const DocumentPage = () => {
               >
                 <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill={document.favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>
               </button>
+              <button
+                type="button"
+                onClick={() => (showComments ? setShowComments(false) : openComments(null))}
+                aria-pressed={showComments}
+                aria-label={`Commentaires (${openThreads.length} ouverts)`}
+                title="Commentaires"
+                className={`icon-btn relative h-[34px] w-[34px] rounded-[9px] ${showComments ? "bg-coral-tint text-coral-ink" : "text-ink-2"}`}
+              >
+                <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" /></svg>
+                {openThreads.length > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{openThreads.length}</span>}
+              </button>
               <ExportMenu title={title} type={document.type} text={text} subPages={document.children ?? []} />
               <button type="button" onClick={handleOpenHistory} aria-label="Historique des versions" title="Historique des versions" className="icon-btn h-[34px] w-[34px] rounded-[9px] text-ink-2">
                 <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
@@ -237,7 +287,10 @@ export const DocumentPage = () => {
               {canUseAi && (
                 <button
                   type="button"
-                  onClick={() => setShowAiChat(!showAiChat)}
+                  onClick={() => {
+                    setShowAiChat(!showAiChat);
+                    setShowComments(false);
+                  }}
                   aria-pressed={showAiChat}
                   className={`flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[9px] px-3 font-semibold transition ${showAiChat ? "bg-indigo text-white hover:bg-indigo-ink" : "border border-line-strong bg-paper text-ink hover:bg-paper-soft"}`}
                 >
@@ -347,6 +400,16 @@ export const DocumentPage = () => {
                 markdown={text}
                 // While the room is joined, the page is shown read-only (a few ms).
                 editable={canModify && collab.mode !== "pending"}
+                comments={
+                  isAuthenticated
+                    ? {
+                        anchors: openThreads.filter((thread) => thread.quote).map((thread) => ({ id: thread.id, quote: thread.quote! })),
+                        active: showComments ? activeComment : null,
+                        onOpen: (threadId) => openComments(null, threadId),
+                        onComment: (quote) => openComments(quote),
+                      }
+                    : undefined
+                }
                 collab={collabLive && collab.connection ? { connection: collab.connection, user: { name: user?.username ?? "Quelqu’un", color: userColor(user?.id ?? 0) }, seed: collab.mode === "seed" } : undefined}
                 canUseAi={canUseAi}
                 subPages={subPages}
@@ -405,6 +468,22 @@ export const DocumentPage = () => {
               onDocumentsChanged={(ids) => ids.includes(document.id) && handleExternalChange()}
             />
           </Suspense>
+        </aside>
+      )}
+
+      {isAuthenticated && showComments && (
+        <aside aria-label="Commentaires" className="flex min-h-[420px] min-w-0 flex-[1_1_320px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:max-w-[400px] xl:border-t-0 xl:border-l">
+          <CommentsPanel
+            documentId={document.id}
+            threads={threads}
+            onChange={loadComments}
+            draftQuote={draftQuote}
+            onDraftDone={() => setDraftQuote(null)}
+            active={activeComment}
+            onActivate={setActiveComment}
+            isAnchored={isAnchored}
+            onClose={() => setShowComments(false)}
+          />
         </aside>
       )}
 

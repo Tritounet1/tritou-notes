@@ -15,6 +15,7 @@ import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown
 import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
 import type { CollabConnection } from "./collab";
+import { CommentHighlights, commentHighlightsKey, type CommentAnchor } from "./commentHighlights";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
 import { Callout, CodeFence, EmbedBlock, markdownExtensions, Toggle } from "./markdownNodes";
 import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
@@ -45,6 +46,13 @@ interface TextDocumentEditorProps {
     user: { name: string; color: string };
     /** This client fills the room (it was empty) with `markdown`. */
     seed: boolean;
+  };
+  /** Comment threads: their passages are highlighted, and "Commenter" starts one on a selection. */
+  comments?: {
+    anchors: CommentAnchor[];
+    active: number | null;
+    onOpen: (id: number) => void;
+    onComment: (quote: string) => void;
   };
   /** Creates a sub-page and returns its id (null on failure, reported by the page). */
   onCreateSubPage: () => Promise<number | null>;
@@ -79,7 +87,7 @@ const FormatButton = ({ label, active, onClick, children }: { label: string; act
   </button>
 );
 
-const FormatBar = ({ editor }: { editor: Editor }) => {
+const FormatBar = ({ editor, onComment }: { editor: Editor; onComment?: (quote: string) => void }) => {
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const setLink = () => {
     const href = (linkDraft ?? "").trim();
@@ -127,6 +135,22 @@ const FormatBar = ({ editor }: { editor: Editor }) => {
           <FormatButton label="Titre 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>H1</FormatButton>
           <FormatButton label="Titre 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>H2</FormatButton>
           <FormatButton label="Liste de tâches" active={editor.isActive("taskList")} onClick={() => editor.chain().focus().toggleTaskList().run()}>☐</FormatButton>
+          {onComment && (
+            <>
+              <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
+              <FormatButton
+                label="Commenter"
+                active={false}
+                onClick={() => {
+                  const { from, to } = editor.state.selection;
+                  const quote = editor.state.doc.textBetween(from, to, "\n").trim();
+                  if (quote) onComment(quote);
+                }}
+              >
+                <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" /></svg>
+              </FormatButton>
+            </>
+          )}
         </>
       )}
     </BubbleMenu>
@@ -134,7 +158,11 @@ const FormatBar = ({ editor }: { editor: Editor }) => {
 };
 
 export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocumentEditorProps>(
-  ({ documentId, markdown, editable, canUseAi, subPages, onChange, collab, onCreateSubPage, onOpenPage }, ref) => {
+  ({ documentId, markdown, editable, canUseAi, subPages, onChange, collab, comments, onCreateSubPage, onOpenPage }, ref) => {
+    const commentsRef = useRef(comments);
+    useEffect(() => {
+      commentsRef.current = comments;
+    });
     const [dialog, setDialog] = useState<{ action: SlashAction | "files"; position: number; files?: File[] } | null>(null);
     const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
     const polls = useRef(new Set<ReturnType<typeof setInterval>>());
@@ -180,6 +208,10 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
           getContext: () => ({ actions: { open: (action, position) => live.current.open(action, position) }, can: () => live.current.canUseAi }),
         }),
         PageMentionMenu,
+        CommentHighlights.configure({
+          getAnchors: () => ({ anchors: commentsRef.current?.anchors ?? [], active: commentsRef.current?.active ?? null }),
+          onOpen: (id) => commentsRef.current?.onOpen(id),
+        }),
         EditorBehaviors.configure({
           getContext: () => ({
             onLinkBlock: (id) => setPendingLinkId(id),
@@ -229,6 +261,12 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
     useEffect(() => {
       editor.setEditable(editable);
     }, [editor, editable]);
+
+    // New threads, or another one opened: the highlights are rebuilt.
+    const anchorsKey = JSON.stringify([comments?.anchors, comments?.active]);
+    useEffect(() => {
+      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentHighlightsKey, true).setMeta("addToHistory", false));
+    }, [editor, anchorsKey]);
 
     useEffect(() => {
       const running = polls.current;
@@ -329,7 +367,7 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
             onOpenPage(Number(id));
           }}
         >
-        {editable && <FormatBar editor={editor} />}
+        {editable && <FormatBar editor={editor} onComment={comments ? (quote) => commentsRef.current?.onComment(quote) : undefined} />}
         {editable && <BlockHandle editor={editor} />}
         <EditorContent editor={editor} />
         </div>
