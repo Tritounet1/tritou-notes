@@ -40,6 +40,10 @@ flowchart TD
 
 Les couleurs sont des jetons Tailwind (`@theme` dans `app/src/index.css`), redéfinis sous `:root[data-theme="dark"]`. Le bouton à côté de la déconnexion fait défiler Système → Clair → Sombre ; le choix est enregistré sur l’appareil (`localStorage`, clé `theme`, `app/src/utils/theme.ts`). Un script dans `index.html` pose `data-theme` avant le premier affichage (pas de flash), et le thème « Système » suit les changements du réglage de l’OS. Les surfaces « encre » (cases cochées, boutons sombres) et les surfaces néon gardent un contraste fixe grâce à quelques règles dédiées.
 
+## Application installable (PWA)
+
+`app/public/manifest.webmanifest` (icônes dans `app/public/icons/`, raccourcis Aujourd’hui et Assistant) et le service worker `app/public/sw.js`, enregistré en production seulement (`main.tsx`), rendent l’app installable sur ordinateur et mobile. Le service worker ne touche ni à l’API ni aux autres origines : les pages passent par le réseau d’abord, avec le dernier `index.html` en secours hors ligne, et les fichiers `/assets/` (noms hachés) sont servis depuis le cache. Sans réseau, l’app s’ouvre donc mais ses données restent indisponibles. nginx revalide `sw.js`, `theme.js` et le manifeste à chaque visite, comme `index.html`.
+
 ## Accès à l’API
 
 `apiFetch` préfixe les chemins avec `VITE_API_URL` (par défaut `http://localhost:3000`), utilise `Content-Type: application/json` et inclut les cookies. L’état métier est principalement local aux pages ; l’authentification est partagée par contexte.

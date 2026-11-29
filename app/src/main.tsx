@@ -8,4 +8,11 @@ import "@fontsource-variable/geist-mono";
 import "./index.css";
 
 watchSystemTheme();
+
+// Installable app (PWA) and offline start; not in development (Vite serves fresh files).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((error) => console.warn("Service worker:", error));
+  });
+}
 createRoot(document.getElementById("root")!).render(<App />);
