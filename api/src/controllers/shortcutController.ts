@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { notFound } from "../utils/httpError";
+import { searchPages } from "../services/searchService";
 
 // The signed-in user's starred pages and recently opened pages.
 
@@ -26,6 +27,15 @@ export const getShortcuts = async (req: Request, res: Response, next: NextFuncti
       favorites: favorites.map((favorite) => favorite.document),
       recents: visits.map((visit) => ({ ...visit.document, visited_at: visit.visited_at })),
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Pages whose title or content matches ?q= (text, tasks, cells), with an excerpt. */
+export const searchDocuments = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await searchPages(String(req.query.q ?? "").slice(0, 200)));
   } catch (error) {
     next(error);
   }

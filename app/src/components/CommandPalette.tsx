@@ -12,6 +12,8 @@ interface Item {
   label: string;
   hint?: string;
   dot?: string;
+  /** Text of the page around a content match, with the match's position. */
+  excerpt?: { text: string; match: [number, number] | null };
   run: () => void | Promise<void>;
 }
 
@@ -55,6 +57,19 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
   const [scrapers, setScrapers] = useState<{ id: number; name: string }[]>([]);
   const [schedulers, setSchedulers] = useState<{ id: number; title: string }[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
+  // Matches inside pages (text, tasks, cells), fetched as you type.
+  const [contentHits, setContentHits] = useState<{ query: string; hits: { id: number; title: string; type: keyof typeof docTypeStyles; excerpt: string | null; match: [number, number] | null; inTitle: boolean }[] }>({ query: "", hits: [] });
+  useEffect(() => {
+    const needle = query.trim();
+    if (needle.length < 2) return;
+    const timer = setTimeout(() => {
+      apiFetch(`/api/documents/search?q=${encodeURIComponent(needle)}`)
+        .then((res) => (res.ok ? res.json() : []))
+        .then((hits) => setContentHits({ query: needle, hits }))
+        .catch(() => undefined);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [query]);
   const canScrape = hasPermission("accessScrapersPage");
 
   useEffect(() => {
@@ -85,6 +100,22 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
       hint: d.parentId !== null ? documents.find((p) => p.id === d.parentId)?.title : undefined,
       run: go(`/document/${d.id}`),
     }));
+
+  const shownDocs = new Set(docItems.map((item) => item.id));
+  const contentItems: Item[] =
+    q && contentHits.query === query.trim()
+      ? contentHits.hits
+          .filter((hit) => hit.excerpt && !shownDocs.has(`doc-${hit.id}`))
+          .slice(0, 6)
+          .map((hit) => ({
+            id: `content-${hit.id}`,
+            group: "Dans le contenu",
+            label: hit.title || "Sans titre",
+            dot: (docTypeStyles[hit.type] ?? docTypeStyles.TEXT).dot,
+            excerpt: { text: hit.excerpt!, match: hit.match },
+            run: go(`/document/${hit.id}`),
+          }))
+      : [];
 
   const scrapingItems: Item[] = q
     ? [
@@ -130,7 +161,7 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         }]
       : [];
 
-  const items = [...docItems, ...scrapingItems, ...pageItems, ...actionItems];
+  const items = [...docItems, ...contentItems, ...scrapingItems, ...pageItems, ...actionItems];
   const current = Math.min(active, Math.max(items.length - 1, 0));
 
   useEffect(() => {
@@ -202,8 +233,23 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
                   ) : (
                     <span className="w-2 h-2 rounded-full shrink-0 border border-muted" />
                   )}
-                  <span className="flex-1 truncate">
-                    <Highlighted text={item.label} query={query.trim()} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">
+                      <Highlighted text={item.label} query={query.trim()} />
+                    </span>
+                    {item.excerpt && (
+                      <span className="truncate text-xs text-muted">
+                        {item.excerpt.match ? (
+                          <>
+                            {item.excerpt.text.slice(0, item.excerpt.match[0])}
+                            <mark className="rounded-sm bg-neon-tint px-0.5 text-neon-ink">{item.excerpt.text.slice(...item.excerpt.match)}</mark>
+                            {item.excerpt.text.slice(item.excerpt.match[1])}
+                          </>
+                        ) : (
+                          item.excerpt.text
+                        )}
+                      </span>
+                    )}
                   </span>
                   {item.hint && <span className="font-mono text-[11px] text-muted">{item.hint}</span>}
                   {index === current && !item.hint && <span className="font-mono text-[11px] text-indigo-ink">↵ ouvrir</span>}

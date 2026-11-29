@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Recherche
+
+La palette (⌘K) cherche les titres dans la liste des pages, puis le contenu des pages via `GET /api/documents/search?q=` (`api/src/services/searchService.ts`) : texte Markdown sans la syntaxe des blocs, tâches et notes des listes, cellules des tableurs. Une correspondance qui ne porte que sur le JSON (clé, identifiant) est ignorée. Chaque résultat montre un extrait autour du mot trouvé, sans tenir compte des accents.
+
 ## Édition en temps réel
 
 Les pages texte s’éditent à plusieurs en direct pour qui a le droit de les modifier. Chacun voit les curseurs nommés des autres et leurs avatars dans la barre de la page (« En direct »). L’éditeur se connecte en WebSocket à `/api/collab/:id` (`app/src/editor/collab.ts`, `app/src/hooks/useCollab.ts`), avec les extensions TipTap Collaboration et CollaborationCaret sur un document Yjs. Côté serveur, `api/src/collab/collabServer.ts` tient une salle par page ouverte. Il vérifie la session (cookie), l’origine, le droit `modifyDocument` et le type de page.
