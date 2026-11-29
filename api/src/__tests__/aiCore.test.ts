@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, resetDatabase } from "./helpers/database";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 vi.mock("../utils/utils", () => ({ decrypt: (value: string) => `plain:${value}`, encrypt: (value: string) => value }));
+import { MCP_INSTRUCTIONS } from "../mcp/server";
 import { buildSystemPrompt, compactHistory, HISTORY_BUDGET_CHARS, MAX_STEPS, repairHistory, runTurn, toDisplayMessages, withoutAttachments } from "../ai/agent";
 import { attachmentToPart } from "../ai/attachments";
 import { chatCompletion, generateImage, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -170,6 +171,13 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("page #4 « Sans titre » (type EXCEL)");
     expect(prompt).toContain("Date du jour : dimanche 15 mars 2026.");
     expect(prompt).not.toContain("Aucune page n’est ouverte");
+  });
+  it("tells the assistant how to link to the app's pages, but not the MCP clients", () => {
+    const prompt = buildSystemPrompt(null);
+    expect(prompt).toContain("[Suivi prix Apple Watch](/document/6)");
+    expect(prompt).toContain("/scraping-scheduler/{id}");
+    expect(prompt).toContain("/settings?tab=");
+    expect(MCP_INSTRUCTIONS).not.toContain("/document/6");
   });
 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
@@ -63,7 +64,12 @@ interface Settings {
 export const SettingsPage = () => {
   const { isAdmin, user, logout } = useAuth();
   const [confirm, confirmDialog] = useConfirm();
-  const [tab, setTab] = useState<"account" | "ai" | "mail" | "mcp">("account");
+  // The tab lives in the URL (/settings?tab=mcp), so links (from the assistant too) open it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  type Tab = "account" | "ai" | "mail" | "mcp";
+  const requested = searchParams.get("tab") as Tab | null;
+  const tab: Tab = requested === "mcp" || (isAdmin && (requested === "ai" || requested === "mail")) ? requested : "account";
+  const setTab = (next: Tab) => setSearchParams(next === "account" ? {} : { tab: next }, { replace: true });
   const [ai, setAi] = useState({ keySet: false, textModel: null as string | null, imageModel: null as string | null });
   const [settingsId, setSettingsId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);

@@ -18,6 +18,16 @@ export const WORKSPACE_GUIDE = [
   "Les listes de tâches (TODO) se modifient avec update_todos, les tableurs (EXCEL, grille A1 à Z50, formules =SUM(…), =AVERAGE(…) et arithmétique) avec set_cells. read_page les donne déjà structurés : lis-les avant de les modifier.",
 ];
 
+/**
+ * In-app links (assistant only: the chat turns these relative links into navigation; MCP
+ * clients run outside the app).
+ */
+export const APP_LINKS_GUIDE = [
+  "Liens vers l’app : quand tu cites un élément ou un écran de l’app, écris un lien Markdown relatif sur son nom, par exemple [Suivi prix Apple Watch](/document/6). L’utilisateur clique dessus pour y aller ; tu peux donc toujours donner le lien d’une page.",
+  "Chemins : /document/{id} (page), /scraping-scheduler/{id} (planificateur), /scraper/{id} (scraper), /user/{id} (utilisateur), /dashboard (accueil), /scraping-schedulers, /scrapers, /instances, /users, /assistant, /settings (onglets : /settings?tab=account, ai, mail ou mcp).",
+  "N’invente jamais un id : utilise ceux renvoyés par les outils. Pas de domaine (pas d’http://localhost…), seulement le chemin.",
+];
+
 export const buildSystemPrompt = (page: { id: number; title: string; type: string } | null, now = new Date()) =>
   [
     "Tu es l’assistant de Tritou Notes, une app de notes (pages Markdown, tableurs, to-do) avec du scraping web planifié.",
@@ -28,6 +38,7 @@ export const buildSystemPrompt = (page: { id: number; title: string; type: strin
       : "Aucune page n’est ouverte : utilise list_pages ou search_pages pour trouver celles dont on parle.",
     "Agis directement quand on te le demande, puis résume ce que tu as changé.",
     ...WORKSPACE_GUIDE,
+    ...APP_LINKS_GUIDE,
   ].join("\n");
 
 type AiMessageRow = { id: number; role: string; data: Prisma.JsonValue; summary: string | null; created_at: Date };

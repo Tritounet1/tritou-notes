@@ -1,26 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Markdown from "react-markdown";
-import { Link } from "react-router-dom";
-import remarkGfm from "remark-gfm";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { useConfirm } from "../hooks/useConfirm";
 import { notifyDocumentsChanged, notifySchedulersChanged } from "../utils/documentEvents";
-
-interface ConversationSummary {
-  id: number;
-  title: string;
-  documentId: number | null;
-  updated_at: string;
-}
-
-interface DisplayMessage {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-  attachments: string[];
-  actions: { summary: string; ok: boolean }[];
-}
+import { AssistantMessage, LiveReplyView, UserMessage, type ChatAction, type DisplayMessage } from "./ai/ChatMessages";
+import { ConversationList, type ConversationSummary } from "./ai/ConversationList";
 
 interface AiStatus {
   configured: boolean;
@@ -30,6 +15,7 @@ interface AiStatus {
 interface AiChatProps {
   /** The page the chat is about, or null for global conversations (Assistant page). */
   documentId: number | null;
+  /** "page": full Assistant page with a sidebar of conversations; "panel": beside a document. */
   variant: "panel" | "page";
   onClose?: () => void;
   /** Called with the ids of pages the assistant created or modified. */
@@ -39,6 +25,7 @@ interface AiChatProps {
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,application/pdf,text/*,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.toml,.sql,.log,.js,.ts,.tsx,.jsx,.py,.sh,.html,.css";
+const NEW_TITLE = "Nouvelle conversation";
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -51,7 +38,7 @@ const readAsDataUrl = (file: File) =>
 /** In-progress assistant reply, filled from the server-sent events. */
 interface LiveReply {
   text: string;
-  actions: { summary: string; ok: boolean }[];
+  actions: ChatAction[];
   /** Tool currently running, if any. */
   tool: string | null;
 }
@@ -129,31 +116,64 @@ const Icon = ({ children, className = "h-4 w-4" }: { children: ReactNode; classN
   </svg>
 );
 
-// Compact Markdown for chat bubbles.
-const md = {
-  p: ({ children }: { children?: ReactNode }) => <p className="mb-2 last:mb-0">{children}</p>,
-  ul: ({ children }: { children?: ReactNode }) => <ul className="mb-2 list-disc pl-5 marker:text-muted">{children}</ul>,
-  ol: ({ children }: { children?: ReactNode }) => <ol className="mb-2 list-decimal pl-5 marker:text-muted">{children}</ol>,
-  h1: ({ children }: { children?: ReactNode }) => <h3 className="mb-1.5 mt-3 font-display text-base font-bold text-ink first:mt-0">{children}</h3>,
-  h2: ({ children }: { children?: ReactNode }) => <h3 className="mb-1.5 mt-3 font-display text-base font-bold text-ink first:mt-0">{children}</h3>,
-  h3: ({ children }: { children?: ReactNode }) => <h4 className="mb-1 mt-2 font-semibold text-ink first:mt-0">{children}</h4>,
-  a: ({ href, children }: { href?: string; children?: ReactNode }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-ink underline underline-offset-2">{children}</a>
-  ),
-  code: ({ className, children }: { className?: string; children?: ReactNode }) =>
-    className?.includes("language-") ? (
-      <pre className="my-2 overflow-x-auto rounded-[10px] bg-code px-3 py-2.5 text-[12px] leading-relaxed text-code-ink"><code className="font-mono">{children}</code></pre>
-    ) : (
-      <code className="rounded bg-chip px-1 py-0.5 font-mono text-[0.85em] text-ink">{children}</code>
-    ),
-  pre: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  table: ({ children }: { children?: ReactNode }) => <div className="my-2 overflow-x-auto"><table className="text-[13px] [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1">{children}</table></div>,
+const SUGGESTIONS = {
+  global: [
+    { icon: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>, text: "Quelles pages parlent de … ?" },
+    { icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, text: "Crée un planificateur qui suit le prix de … chaque jour" },
+    { icon: <path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6" />, text: "Fais le point sur mes planificateurs et scrapers" },
+    { icon: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></>, text: "Crée une liste de tâches pour …" },
+  ],
+  page: [
+    { icon: <path d="M4 6h16M4 12h10M4 18h7" />, text: "Résume cette page" },
+    { icon: <path d="m4 20 4-1L19 8l-3-3L5 16zM14 7l3 3" />, text: "Corrige l’orthographe de cette page" },
+    { icon: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M12 11v6M9 14h6" />, text: "Crée une sous-page avec un plan détaillé" },
+  ],
 };
 
-/** Assistant chat with conversations, attachments and tool actions; used in the document panel and on /assistant. */
+/** Button showing the current conversation, opening the list in a popover. */
+const ConversationPicker = ({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) => {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) onToggle(false);
+    };
+    const escape = (event: KeyboardEvent) => event.key === "Escape" && onToggle(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, onToggle]);
+  return (
+    // The popover is placed against the header (positioned ancestor), across its whole width.
+    <div ref={root} className="min-w-0 flex-1">
+      <button
+        type="button"
+        onClick={() => onToggle(!open)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className="flex h-8 w-full max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 text-left text-[13px] text-ink transition hover:bg-chip"
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0 text-muted"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></Icon>
+        <span className="min-w-0 truncate font-medium">{title}</span>
+        <Icon className={`h-3.5 w-3.5 shrink-0 text-muted transition ${open ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></Icon>
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Conversations" className="absolute inset-x-2 top-full z-40 mt-1 flex max-h-[60vh] max-w-[360px] flex-col rounded-[14px] bg-paper p-2 shadow-[0_18px_50px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Assistant chat with conversations, attachments and tool actions; used beside a document and on /assistant. */
 export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiChatProps) => {
   const { isAdmin } = useAuth();
   const [confirm, confirmDialog] = useConfirm();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -162,18 +182,25 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [live, setLive] = useState<LiveReply | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Follow new content only while the reader is at the bottom (not while reading back).
+  const stickRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // A conversation created by send() already shows its optimistic messages: don't reload it.
   const createdRef = useRef<number | null>(null);
   const activeIdRef = useRef<number | null>(null);
-  activeIdRef.current = activeId;
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
+  const isPage = variant === "page";
   const scope = documentId === null ? "none" : String(documentId);
+  const urlConversation = isPage ? Number(searchParams.get("c")) || null : null;
 
   useEffect(() => {
     apiFetch("/api/ai/status").then((res) => (res.ok ? res.json() : null)).then(setStatus).catch(() => setStatus(null));
@@ -181,10 +208,23 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       .then((res) => (res.ok ? res.json() : []))
       .then((list: ConversationSummary[]) => {
         setConversations(list);
-        setActiveId(list[0]?.id ?? null);
+        // The Assistant page opens the conversation in the URL (or a new one); a page panel
+        // goes on with the last conversation about that page.
+        setActiveId(isPage ? (list.some((c) => c.id === urlConversation) ? urlConversation : null) : (list[0]?.id ?? null));
       })
       .catch(() => setError("Impossible de charger les conversations."));
+    // The URL is read once per scope; later changes come from selecting a conversation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
+
+  // Keeps the open conversation in the URL of the Assistant page (reload, back button).
+  useEffect(() => {
+    if (!isPage) return;
+    const current = searchParams.get("c");
+    const wanted = activeId === null ? null : String(activeId);
+    if (current === wanted) return;
+    setSearchParams(wanted ? { c: wanted } : {}, { replace: true });
+  }, [activeId, isPage, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (activeId === null) {
@@ -195,6 +235,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       createdRef.current = null;
       return;
     }
+    stickRef.current = true;
     apiFetch(`/api/ai/conversations/${activeId}`)
       .then(async (res) => {
         if (!res.ok) throw new Error(await errorMessage(res));
@@ -205,7 +246,8 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   }, [activeId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const element = scrollRef.current;
+    if (element && stickRef.current) element.scrollTo({ top: element.scrollHeight, behavior: sending ? "smooth" : "auto" });
   }, [messages, sending, live]);
 
   // Leaving the page cancels a running reply (the server then stops the model too).
@@ -220,21 +262,29 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     setFiles(next);
   };
 
-  const newConversation = () => {
-    setActiveId(null);
+  const select = (id: number | null) => {
+    if (sending) return;
+    setActiveId(id);
     setError("");
-    textareaRef.current?.focus();
+    setPickerOpen(false);
+    if (id === null) setTimeout(() => textareaRef.current?.focus());
   };
 
-  const deleteConversation = async () => {
-    if (activeId === null) return;
-    const ok = await confirm({ title: "Supprimer cette conversation ?", message: "Les messages seront définitivement supprimés. Les pages modifiées par l’assistant ne changent pas." });
-    if (!ok) return;
-    const res = await apiFetch(`/api/ai/conversations/${activeId}`, { method: "DELETE" });
+  const rename = async (id: number, title: string) => {
+    const res = await apiFetch(`/api/ai/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
     if (!res.ok) return setError(await errorMessage(res));
-    const rest = conversations.filter((c) => c.id !== activeId);
+    setConversations((list) => list.map((c) => (c.id === id ? { ...c, title } : c)));
+  };
+
+  const remove = async (id: number) => {
+    const title = conversations.find((c) => c.id === id)?.title ?? "";
+    const ok = await confirm({ title: "Supprimer cette conversation ?", message: `« ${title} » sera définitivement supprimée. Les pages modifiées par l’assistant ne changent pas.` });
+    if (!ok) return;
+    const res = await apiFetch(`/api/ai/conversations/${id}`, { method: "DELETE" });
+    if (!res.ok) return setError(await errorMessage(res));
+    const rest = conversations.filter((c) => c.id !== id);
     setConversations(rest);
-    setActiveId(rest[0]?.id ?? null);
+    if (id === activeId) setActiveId(isPage ? null : (rest[0]?.id ?? null));
   };
 
   const send = async (text = input) => {
@@ -242,11 +292,13 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     if ((!content && !files.length) || sending) return;
     setSending(true);
     setError("");
+    stickRef.current = true;
     const pending = files;
     // Optimistic bubble while the assistant works (tool loops can take a while).
     setMessages((list) => [...list, { id: -Date.now(), role: "user", text: content, attachments: pending.map((f) => f.name), actions: [] }]);
     setInput("");
     setFiles([]);
+    if (textareaRef.current) textareaRef.current.style.height = "";
     try {
       let conversationId = activeId;
       if (conversationId === null) {
@@ -267,9 +319,13 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(await errorMessage(res));
-      setConversations((list) =>
-        list.map((c) => (c.id === conversationId && c.title === "Nouvelle conversation" && content ? { ...c, title: content.slice(0, 60) } : c)),
-      );
+      // The conversation moves to the top of the list, titled after its first message.
+      setConversations((list) => {
+        const current = list.find((c) => c.id === conversationId);
+        if (!current) return list;
+        const updated = { ...current, updated_at: new Date().toISOString(), title: current.title === NEW_TITLE && content ? content.slice(0, 60) : current.title };
+        return [updated, ...list.filter((c) => c.id !== conversationId)];
+      });
 
       let reply: LiveReply = { text: "", actions: [], tool: null };
       setLive(reply);
@@ -316,17 +372,173 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     }
   };
 
-  const suggestions =
-    documentId === null
-      ? ["Quelles pages parlent de … ?", "Crée un planificateur qui suit le prix de … chaque jour", "Fais le point sur mes planificateurs et scrapers"]
-      : ["Résume cette page", "Corrige l’orthographe de cette page", "Crée une sous-page avec un plan détaillé"];
-
   const notConfigured = status !== null && (!status.configured || !status.textModel);
   const modelLabel = status?.textModel?.split("/").pop();
+  const activeTitle = conversations.find((c) => c.id === activeId)?.title ?? NEW_TITLE;
+  const suggestions = documentId === null ? SUGGESTIONS.global : SUGGESTIONS.page;
 
-  return (
+  const list = (autoFocus = false) => (
+    <ConversationList conversations={conversations} activeId={activeId} onSelect={select} onRename={rename} onDelete={remove} autoFocus={autoFocus} />
+  );
+
+  const newButton = (compact: boolean) => (
+    <button
+      type="button"
+      onClick={() => select(null)}
+      disabled={sending}
+      aria-label="Nouvelle conversation"
+      title="Nouvelle conversation"
+      className={compact
+        ? "icon-btn h-8 w-8 shrink-0 rounded-lg disabled:opacity-40"
+        : "flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-ink text-[13px] font-semibold text-white transition hover:bg-ink-2 disabled:opacity-40"}
+    >
+      <Icon className="h-4 w-4"><path d="M12 5v14M5 12h14" /></Icon>
+      {!compact && "Nouvelle conversation"}
+    </button>
+  );
+
+  const width = isPage ? "mx-auto w-full max-w-[760px] px-5 sm:px-8" : "w-full px-4";
+
+  const body = notConfigured ? (
+    <div className="m-auto flex max-w-xs flex-col items-center gap-2 px-4 text-center text-muted">
+      <span className="font-semibold text-ink">L’assistant n’est pas configuré</span>
+      {isAdmin ? (
+        <span>
+          Ajoutez une clé OpenRouter et choisissez un modèle dans{" "}
+          <Link to="/settings?tab=ai" className="text-indigo-ink underline underline-offset-2">Paramètres</Link>.
+        </span>
+      ) : (
+        <span>Demandez à un administrateur d’ajouter une clé OpenRouter.</span>
+      )}
+    </div>
+  ) : messages.length === 0 && !sending ? (
+    <div className={`m-auto flex flex-col items-center gap-5 py-8 ${width}`}>
+      <span aria-hidden="true" className="flex h-12 w-12 -rotate-6 items-center justify-center rounded-[14px] bg-ink text-neon">
+        <Icon className="h-6 w-6">{sparkle}<path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></Icon>
+      </span>
+      <div className="flex flex-col items-center gap-1 text-center">
+        <p className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">{documentId === null ? "Que veux-tu faire ?" : "Une question sur cette page ?"}</p>
+        <p className="max-w-md text-[13px] text-muted">
+          {documentId === null
+            ? "L’assistant pilote toute l’app : pages, dossiers, to-do, tableurs, scrapers et planificateurs. Il te donne aussi les liens vers ce dont il parle."
+            : "L’assistant connaît cette page et peut la modifier, comme le reste de l’app."}
+        </p>
+      </div>
+      <div className={`grid w-full gap-2 ${isPage ? "sm:grid-cols-2" : ""}`}>
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion.text}
+            type="button"
+            onClick={() => {
+              setInput(suggestion.text);
+              textareaRef.current?.focus();
+            }}
+            className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-paper px-3 py-2.5 text-left text-[13px] text-ink-2 transition hover:border-indigo-soft hover:bg-indigo-tint/40 hover:text-ink"
+          >
+            <span className="mt-px text-muted"><Icon className="h-4 w-4">{suggestion.icon}</Icon></span>
+            {suggestion.text}
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : (
+    <div className={`flex flex-col gap-6 py-6 ${width}`}>
+      {messages.map((m) => (m.role === "user" ? <UserMessage key={m.id} message={m} /> : <AssistantMessage key={m.id} message={m} />))}
+      {sending && (
+        <LiveReplyView
+          text={live?.text ?? ""}
+          actions={live?.actions ?? []}
+          status={live?.tool ? `${TOOL_LABELS[live.tool] ?? live.tool}…` : !live?.text ? "Réflexion…" : null}
+        />
+      )}
+    </div>
+  );
+
+  const composer = (
+    <div className={`pb-3 pt-2 ${width}`}>
+      {error && <p role="alert" className="mb-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
+      <div className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-paper px-3.5 pb-2 pt-3 shadow-[0_8px_24px_-16px_rgba(28,27,25,0.4)] transition focus-within:border-indigo focus-within:ring-4 focus-within:ring-indigo-tint">
+        {files.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {files.map((file, index) => (
+              <span key={`${file.name}-${index}`} className="flex items-center gap-1 rounded-md bg-chip py-0.5 pl-2 pr-1 font-mono text-[11px] text-ink-2">
+                {file.name}
+                <button type="button" onClick={() => setFiles(files.filter((_, i) => i !== index))} aria-label={`Retirer ${file.name}`} className="cursor-pointer rounded p-0.5 hover:bg-line-strong">
+                  <Icon className="h-3 w-3"><path d="M6 6l12 12M18 6 6 18" /></Icon>
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <label htmlFor={`ai-input-${scope}`} className="sr-only">Message</label>
+        <textarea
+          id={`ai-input-${scope}`}
+          ref={textareaRef}
+          rows={1}
+          value={input}
+          autoFocus={isPage}
+          disabled={notConfigured}
+          onChange={(e) => {
+            setInput(e.target.value);
+            e.target.style.height = "auto";
+            e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          onPaste={(e) => {
+            const pasted = Array.from(e.clipboardData.files);
+            if (pasted.length) {
+              e.preventDefault();
+              addFiles(pasted);
+            }
+          }}
+          placeholder={documentId === null ? "Demande quelque chose à l’assistant…" : "Pose une question sur cette page…"}
+          className="min-h-6 resize-none bg-transparent text-[14px] leading-[1.55] text-ink outline-none placeholder:text-muted/70"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <input ref={fileInputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={notConfigured} aria-label="Joindre des fichiers" title="Joindre des images, PDF ou fichiers texte" className="icon-btn -ml-1.5 h-8 w-8 shrink-0 rounded-lg">
+              <Icon><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /></Icon>
+            </button>
+            {modelLabel && (
+              <span className="truncate rounded-md bg-chip px-1.5 py-0.5 font-mono text-[11px] text-muted" title={`Modèle : ${status?.textModel ?? ""}`}>{modelLabel}</span>
+            )}
+            {isPage && <span className="hidden truncate text-[11px] text-muted/80 lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
+          </div>
+          {sending ? (
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              aria-label="Arrêter la réponse"
+              title="Arrêter"
+              className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-ink text-white transition hover:bg-ink-2"
+            >
+              <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void send()}
+              disabled={notConfigured || (!input.trim() && !files.length)}
+              aria-label="Envoyer"
+              className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-indigo text-white transition hover:bg-indigo-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Icon className="h-4 w-4"><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const chat = (
     <div
-      className={`relative flex min-h-0 flex-1 flex-col ${variant === "page" ? "" : "bg-paper-warm"}`}
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -342,224 +554,68 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
         addFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      {confirmDialog}
-
-      <div className={`flex flex-wrap items-center gap-2 border-b border-line-soft ${variant === "page" ? "py-3" : "px-4 py-3"}`}>
-        {variant === "panel" && (
-          <h2 className="mr-auto flex items-center gap-2.5 font-display text-[17px] font-bold text-ink">
-            <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-indigo text-white">
+      <header className="relative flex items-center gap-1.5 border-b border-line-soft px-3 py-2">
+        {isPage ? (
+          <>
+            <div className="flex min-w-0 flex-1 md:hidden">
+              <ConversationPicker title={activeTitle} open={pickerOpen} onToggle={setPickerOpen}>{list(true)}</ConversationPicker>
+            </div>
+            <h2 className="hidden min-w-0 flex-1 truncate px-2 text-[14px] font-semibold text-ink md:block">{activeTitle}</h2>
+            <span className="md:hidden">{newButton(true)}</span>
+          </>
+        ) : (
+          <>
+            <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-indigo text-white">
               <Icon className="h-[15px] w-[15px]">{sparkle}</Icon>
             </span>
-            Assistant IA
-          </h2>
+            <ConversationPicker title={activeTitle} open={pickerOpen} onToggle={setPickerOpen}>{list(true)}</ConversationPicker>
+            {newButton(true)}
+            {onClose && (
+              <button type="button" onClick={onClose} aria-label="Fermer l’assistant" className="icon-btn h-8 w-8 shrink-0 rounded-lg">
+                <Icon><path d="M6 6l12 12M18 6 6 18" /></Icon>
+              </button>
+            )}
+          </>
         )}
-        <label className={`flex min-w-0 items-center ${variant === "page" ? "mr-auto flex-1" : "order-last basis-full"}`}>
-          <span className="sr-only">Conversation</span>
-          <select
-            value={activeId ?? ""}
-            onChange={(e) => setActiveId(e.target.value ? Number(e.target.value) : null)}
-            className="min-h-8 w-full max-w-md cursor-pointer truncate rounded-lg border border-line-strong bg-paper px-2 text-[13px] text-ink"
-          >
-            <option value="">Nouvelle conversation</option>
-            {conversations.map((c) => (
-              <option key={c.id} value={c.id}>{c.title}</option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={newConversation} aria-label="Nouvelle conversation" title="Nouvelle conversation" className="icon-btn h-8 w-8 rounded-lg">
-          <Icon><path d="M12 5v14M5 12h14" /></Icon>
-        </button>
-        {activeId !== null && (
-          <button type="button" onClick={deleteConversation} aria-label="Supprimer la conversation" title="Supprimer la conversation" className="icon-btn h-8 w-8 rounded-lg hover:bg-danger-tint hover:text-danger-ink">
-            <Icon><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></Icon>
-          </button>
-        )}
-        {onClose && (
-          <button type="button" onClick={onClose} aria-label="Fermer l’assistant" className="icon-btn h-8 w-8 rounded-lg">
-            <Icon><path d="M6 6l12 12M18 6 6 18" /></Icon>
-          </button>
-        )}
+      </header>
+
+      <div
+        ref={scrollRef}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          stickRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+        }}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[14px] leading-[1.6]"
+      >
+        {body}
       </div>
 
-      <div className={`flex flex-1 flex-col gap-4 overflow-y-auto py-[18px] text-sm leading-[1.55] ${variant === "page" ? "" : "px-4"}`}>
-        {notConfigured ? (
-          <div className="m-auto flex max-w-xs flex-col items-center gap-2 text-center text-muted">
-            <span className="font-semibold text-ink">L’assistant n’est pas configuré</span>
-            {isAdmin ? (
-              <span>
-                Ajoutez une clé OpenRouter et choisissez un modèle dans{" "}
-                <Link to="/settings" className="text-indigo-ink underline underline-offset-2">Paramètres</Link>.
-              </span>
-            ) : (
-              <span>Demandez à un administrateur d’ajouter une clé OpenRouter.</span>
-            )}
-          </div>
-        ) : messages.length === 0 && !sending ? (
-          <div className="m-auto flex w-full max-w-sm flex-col gap-2">
-            <span className="text-center text-muted">
-              {documentId === null ? "L’assistant peut gérer toute l’app : pages, dossiers, scrapers, planificateurs…" : "L’assistant connaît cette page et peut la modifier, comme le reste de l’app."}
-            </span>
-            {suggestions.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setInput(s);
-                  textareaRef.current?.focus();
-                }}
-                className="cursor-pointer rounded-xl border border-line-strong bg-paper px-3 py-2 text-left text-ink-2 transition hover:border-indigo hover:text-ink"
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        ) : (
-          messages.map((m) =>
-            m.role === "user" ? (
-              <div key={m.id} className="flex max-w-[85%] flex-col items-end gap-1 self-end">
-                {m.text && <div className="whitespace-pre-wrap rounded-[16px_16px_4px_16px] bg-ink px-3.5 py-2.5 text-white">{m.text}</div>}
-                {m.attachments.length > 0 && (
-                  <div className="flex flex-wrap justify-end gap-1">
-                    {m.attachments.map((name) => (
-                      <span key={name} className="rounded-md bg-chip px-2 py-0.5 font-mono text-[11px] text-ink-2">{name}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div key={m.id} className="flex max-w-[95%] flex-col gap-2 text-ink-2">
-                {m.actions.length > 0 && (
-                  <ul className="flex flex-col gap-1">
-                    {m.actions.map((a, i) => (
-                      <li key={i} className={`flex items-start gap-1.5 text-[12px] ${a.ok ? "text-muted" : "text-danger-ink"}`}>
-                        <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0">{a.ok ? <path d="m5 12 5 5 9-10" /> : <path d="M6 6l12 12M18 6 6 18" />}</Icon>
-                        {a.summary}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {m.text && (
-                  <div className="break-words">
-                    <Markdown remarkPlugins={[remarkGfm]} components={md}>{m.text}</Markdown>
-                  </div>
-                )}
-              </div>
-            ),
-          )
-        )}
-        {sending && (
-          <div className="flex max-w-[95%] flex-col gap-2 text-ink-2" aria-live="polite">
-            {live && live.actions.length > 0 && (
-              <ul className="flex flex-col gap-1">
-                {live.actions.map((a, i) => (
-                  <li key={i} className={`flex items-start gap-1.5 text-[12px] ${a.ok ? "text-muted" : "text-danger-ink"}`}>
-                    <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0">{a.ok ? <path d="m5 12 5 5 9-10" /> : <path d="M6 6l12 12M18 6 6 18" />}</Icon>
-                    {a.summary}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {live?.text ? (
-              <div className="break-words">
-                <Markdown remarkPlugins={[remarkGfm]} components={md}>{live.text}</Markdown>
-              </div>
-            ) : null}
-            {(!live?.text || live.tool) && (
-              <span className="flex items-center gap-2 text-[13px] text-muted">
-                <span aria-hidden="true" className="flex gap-[3px]">
-                  <span className="h-[5px] w-[5px] animate-pulse rounded-full bg-indigo" />
-                  <span className="h-[5px] w-[5px] animate-pulse rounded-full bg-indigo-light [animation-delay:150ms]" />
-                  <span className="h-[5px] w-[5px] animate-pulse rounded-full bg-indigo-soft [animation-delay:300ms]" />
-                </span>
-                {live?.tool ? `${TOOL_LABELS[live.tool] ?? live.tool}…` : "Réflexion…"}
-              </span>
-            )}
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
-
-      <div className={`border-t border-line-soft ${variant === "page" ? "py-3" : "p-3"}`}>
-        {error && <p role="alert" className="mb-2 rounded-[10px] bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">{error}</p>}
-        <div className="flex flex-col gap-2 rounded-[14px] border border-line-strong bg-paper px-3 pb-2 pt-2.5 focus-within:border-indigo">
-          {files.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {files.map((file, index) => (
-                <span key={`${file.name}-${index}`} className="flex items-center gap-1 rounded-md bg-chip py-0.5 pl-2 pr-1 font-mono text-[11px] text-ink-2">
-                  {file.name}
-                  <button type="button" onClick={() => setFiles(files.filter((_, i) => i !== index))} aria-label={`Retirer ${file.name}`} className="cursor-pointer rounded p-0.5 hover:bg-line-strong">
-                    <Icon className="h-3 w-3"><path d="M6 6l12 12M18 6 6 18" /></Icon>
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <label htmlFor={`ai-input-${scope}`} className="sr-only">Message</label>
-          <textarea
-            id={`ai-input-${scope}`}
-            ref={textareaRef}
-            rows={2}
-            value={input}
-            disabled={notConfigured}
-            onChange={(e) => {
-              setInput(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 180)}px`;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            onPaste={(e) => {
-              const pasted = Array.from(e.clipboardData.files);
-              if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
-              }
-            }}
-            placeholder="Écrivez votre message… (Maj+Entrée pour aller à la ligne)"
-            className="resize-none bg-transparent text-sm text-ink outline-none placeholder:text-muted/70"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1">
-              <input ref={fileInputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-              <button type="button" onClick={() => fileInputRef.current?.click()} disabled={notConfigured} aria-label="Joindre des fichiers" title="Joindre des images, PDF ou fichiers texte" className="icon-btn h-8 w-8 rounded-lg">
-                <Icon><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /></Icon>
-              </button>
-              {modelLabel && <span className="truncate font-mono text-[11px] text-muted" title={status?.textModel ?? ""}>{modelLabel}</span>}
-            </div>
-            {sending ? (
-              <button
-                type="button"
-                onClick={() => abortRef.current?.abort()}
-                aria-label="Arrêter la réponse"
-                title="Arrêter"
-                className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-ink text-white transition hover:bg-ink-2"
-              >
-                <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void send()}
-                disabled={notConfigured || (!input.trim() && !files.length)}
-                aria-label="Envoyer"
-                className="flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-indigo text-white transition hover:bg-indigo-ink disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Icon className="h-4 w-4"><path d="M12 19V5M5 12l7-7 7 7" /></Icon>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      {composer}
 
       {dragging && (
         <div className="pointer-events-none absolute inset-2 flex items-center justify-center rounded-2xl border-2 border-dashed border-indigo bg-indigo-tint/80 text-sm font-semibold text-indigo-ink">
           Déposez vos fichiers ici
         </div>
       )}
+    </div>
+  );
+
+  return (
+    <div className={`flex min-h-0 min-w-0 flex-1 ${isPage ? "" : "flex-col bg-paper-warm"}`}>
+      {confirmDialog}
+      {isPage && (
+        <aside aria-label="Historique de l’assistant" className="hidden w-[264px] shrink-0 flex-col gap-3 border-r border-line-soft bg-paper-warm p-3 md:flex">
+          <div className="flex items-center gap-2.5 px-1 pt-1">
+            <span aria-hidden="true" className="flex h-8 w-8 -rotate-6 items-center justify-center rounded-[10px] bg-ink text-neon">
+              <Icon className="h-4 w-4">{sparkle}</Icon>
+            </span>
+            <h1 className="font-display text-[19px] font-bold tracking-[-0.02em] text-ink">Assistant</h1>
+          </div>
+          {newButton(false)}
+          {list()}
+        </aside>
+      )}
+      {chat}
     </div>
   );
 };
