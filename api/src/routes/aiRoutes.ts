@@ -8,6 +8,7 @@ import {
   getModels,
   getTextModels,
   listConversations,
+  searchConversations,
   renameConversation,
   sendMessage,
 } from "../controllers/aiController";
@@ -29,6 +30,7 @@ router.get("/status", canChat, getAiStatus);
 router.get("/models", adminMiddleware(), getModels);
 router.get("/text-models", canChat, getTextModels);
 router.get("/conversations", canChat, listConversations);
+router.get("/conversations/search", canChat, searchConversations);
 router.post("/conversations", canChat, createConversation);
 router.get("/conversations/:id", canChat, getConversation);
 router.patch("/conversations/:id", canChat, renameConversation);

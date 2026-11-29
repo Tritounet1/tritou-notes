@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "../../api";
 
 // The user's conversations, grouped by date, with search, rename and delete. Used as the
 // sidebar of the Assistant page and inside the conversation picker of the page panel.
@@ -48,6 +49,26 @@ interface ConversationListProps {
 export const ConversationList = ({ conversations, activeId, onSelect, onRename, onDelete, autoFocus }: ConversationListProps) => {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ id: number; title: string } | null>(null);
+  // Conversations whose messages contain the query (searched by the API, titles here).
+  const [found, setFound] = useState<{ q: string; matches: { id: number; excerpt: string }[] }>({ q: "", matches: [] });
+  // Results are only shown for the query they answer (an older answer is ignored).
+  const contentMatches = found.q === query.trim() ? found.matches : [];
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      apiFetch(`/api/ai/conversations/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((matches) => setFound({ q, matches }))
+        .catch(() => {});
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const groups = useMemo(() => {
     const now = new Date();
@@ -62,6 +83,12 @@ export const ConversationList = ({ conversations, activeId, onSelect, onRename, 
     }
     return result;
   }, [conversations, query]);
+
+  const shownIds = new Set(groups.flatMap((group) => group.items.map((item) => item.id)));
+  const inMessages = contentMatches
+    .filter((match) => !shownIds.has(match.id))
+    .map((match) => ({ conversation: conversations.find((c) => c.id === match.id), excerpt: match.excerpt }))
+    .filter((match): match is { conversation: ConversationSummary; excerpt: string } => Boolean(match.conversation));
 
   const commitRename = () => {
     if (editing && editing.title.trim()) onRename(editing.id, editing.title.trim());
@@ -86,7 +113,7 @@ export const ConversationList = ({ conversations, activeId, onSelect, onRename, 
       )}
       <nav aria-label="Conversations" className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 pb-1">
         {conversations.length === 0 && <p className="px-2 py-3 text-[13px] text-muted">Aucune conversation pour l’instant.</p>}
-        {conversations.length > 0 && groups.length === 0 && <p className="px-2 py-3 text-[13px] text-muted">Aucun résultat.</p>}
+        {conversations.length > 0 && groups.length === 0 && !inMessages.length && <p className="px-2 py-3 text-[13px] text-muted">Aucun résultat.</p>}
         {groups.map((group) => (
           <div key={group.label} className="flex flex-col gap-0.5">
             <p className="eyebrow px-2 pb-0.5">{group.label}</p>
@@ -144,6 +171,22 @@ export const ConversationList = ({ conversations, activeId, onSelect, onRename, 
             )}
           </div>
         ))}
+        {inMessages.length > 0 && (
+          <div className="flex flex-col gap-0.5">
+            <p className="eyebrow px-2 pb-0.5">Dans les messages</p>
+            {inMessages.map(({ conversation, excerpt }) => (
+              <button
+                key={conversation.id}
+                type="button"
+                onClick={() => onSelect(conversation.id)}
+                className={`flex cursor-pointer flex-col gap-0.5 rounded-lg px-2 py-2 text-left transition ${conversation.id === activeId ? "bg-chip" : "hover:bg-paper-soft"}`}
+              >
+                <span className="truncate text-[13px] font-medium text-ink-2">{conversation.title}</span>
+                <span className="line-clamp-2 text-[12px] text-muted">{excerpt}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
     </div>
   );

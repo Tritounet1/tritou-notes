@@ -6,6 +6,9 @@ export const db = Object.fromEntries(models.map(model => [model, Object.fromEntr
 // Non-enumerable so loops over the models skip it. Array form: the queries were already started by the mocks;
 // callback form: the callback gets the same mocks as its transaction client.
 Object.defineProperty(db, "$transaction", { value: (queries: Promise<unknown>[] | ((tx: unknown) => unknown)) => (typeof queries === "function" ? queries(db) : Promise.all(queries)), enumerable: false });
+/** Raw SQL (conversation search): non-enumerable too, reset with the models. */
+export const queryRaw = vi.fn();
+Object.defineProperty(db, "$queryRaw", { value: queryRaw, enumerable: false, configurable: true });
 export const user = { id: 7, email: "user@example.com", username: "user", role: "ADMIN", password: "stored-hash" };
 export function resetDatabase() {
   for (const model of Object.values(db)) {
@@ -14,6 +17,8 @@ export function resetDatabase() {
       mock.mockResolvedValue(method === "findMany" ? [] : method === "count" ? 1 : { id: 12 });
     }
   }
+  queryRaw.mockReset();
+  queryRaw.mockResolvedValue([]);
   db.user.findFirst.mockResolvedValue(user);
   db.user.findUnique.mockResolvedValue(user);
   db.user.create.mockResolvedValue(user);

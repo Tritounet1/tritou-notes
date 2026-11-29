@@ -3,7 +3,7 @@ vi.mock("../utils/documentImageStorage", async importOriginal => ({
   removeDocumentImages: async () => {},
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { db, resetDatabase, user } from "./helpers/database";
+import { db, queryRaw, resetDatabase, user } from "./helpers/database";
 import { call } from "./helpers/http";
 import { cronRunsAround, recentRuns } from "../utils/schedulerRuns";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
@@ -649,8 +649,8 @@ for (const module of modules) {
     it(`${name} forwards dependency failures`, async () => {
       const failure = new Error("Dependency unavailable");
       for (const model of Object.values(db)) for (const mock of Object.values(model)) mock.mockRejectedValue(failure);
-      for (const mock of [mocks.email, mocks.hash, mocks.response, mocks.models]) mock.mockRejectedValue(failure);
-      const ctx = await call(handler, { username: "new", password: "password-long", currentPassword: "old", newPassword: "password-long", email: "new@example.com", url: "https://example.com" });
+      for (const mock of [mocks.email, mocks.hash, mocks.response, mocks.models, queryRaw]) mock.mockRejectedValue(failure);
+      const ctx = await call(handler, { username: "new", password: "password-long", currentPassword: "old", newPassword: "password-long", email: "new@example.com", url: "https://example.com" }, { query: { q: "dependency" } });
       // Logout has no database dependency; exercise a cookie write failure instead.
       if (name === "logout") {
         ctx.cookie.mockImplementation(() => { throw failure; });

@@ -91,6 +91,40 @@ export const listConversations = async (req: Request, res: Response, next: NextF
   }
 };
 
+/**
+ * Conversations of the user whose messages contain `q`, with an excerpt around the first match
+ * (titles are filtered by the app itself).
+ */
+export const searchConversations = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+    if (q.length < 2) {
+      res.json([]);
+      return;
+    }
+    const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await prisma.$queryRaw<{ conversationId: number; data: unknown }[]>`
+      SELECT m."conversationId", m.data FROM "AiMessage" m
+      JOIN "Conversation" c ON c.id = m."conversationId"
+      WHERE c."authorId" = ${req.user.id} AND m.role IN ('user', 'assistant') AND m.data::text ILIKE ${pattern}
+      ORDER BY m.id DESC LIMIT 200`;
+    const needle = q.toLowerCase();
+    const found = new Map<number, string>();
+    for (const row of rows) {
+      if (found.has(row.conversationId)) continue;
+      const content = (row.data as { content?: unknown })?.content;
+      const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => (part?.type === "text" && !String(part.text).startsWith("<") ? part.text : "")).join(" ") : "";
+      const at = text.toLowerCase().indexOf(needle);
+      if (at < 0) continue;
+      const start = Math.max(0, at - 50);
+      found.set(row.conversationId, `${start > 0 ? "…" : ""}${text.slice(start, at + q.length + 70).replace(/\s+/g, " ").trim()}…`);
+    }
+    res.json([...found].map(([id, excerpt]) => ({ id, excerpt })));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createConversation = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const documentId = req.body?.documentId == null ? null : Number(req.body.documentId);

@@ -434,3 +434,24 @@ describe("generateImage", () => {
     expect(json).not.toHaveBeenCalled();
   });
 });
+
+describe("searchConversations", () => {
+  it("finds the user's conversations by their messages, with an excerpt", async () => {
+    const queryRaw = vi.fn().mockResolvedValue([
+      { conversationId: 3, data: { role: "assistant", content: "Le prix de la lampe a baissé de 10 %." } },
+      { conversationId: 3, data: { role: "user", content: "et la lampe ?" } },
+      { conversationId: 5, data: { role: "user", content: [{ type: "text", text: "Compare la LAMPE" }, { type: "text", text: "<page id=\"1\">lampe</page>" }] } },
+    ]);
+    Object.defineProperty(db, "$queryRaw", { value: queryRaw, enumerable: false, configurable: true });
+    const { json } = await call(ai.searchConversations, {}, { query: { q: " lampe " } });
+    expect(json).toHaveBeenCalledWith([{ id: 3, excerpt: "Le prix de la lampe a baissé de 10 %.…" }, { id: 5, excerpt: "Compare la LAMPE…" }]);
+    // The user's own conversations only, wildcards escaped.
+    expect(queryRaw.mock.calls[0].slice(1)).toEqual([7, "%lampe%"]);
+    await call(ai.searchConversations, {}, { query: { q: "50%_" } });
+    expect(queryRaw.mock.calls[1].slice(1)).toEqual([7, "%50\\%\\_%"]);
+  });
+  it("needs two characters", async () => {
+    const { json } = await call(ai.searchConversations, {}, { query: { q: "a" } });
+    expect(json).toHaveBeenCalledWith([]);
+  });
+});
