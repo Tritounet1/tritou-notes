@@ -5,6 +5,7 @@ import { resolveFolder } from "../utils/folderTree";
 import type { ToolDefinition } from "./openrouter";
 import { can, label, positiveInt, requirePermission, string, ToolError, type Tool, type ToolContext, type ToolResult } from "./toolKit";
 import { scheduleTools } from "./scheduleTools";
+import { todoExtras, todosOf, withExtras } from "../utils/todos";
 import { scrapingTools } from "./scrapingTools";
 import { workspaceTools } from "./workspaceTools";
 
@@ -38,14 +39,6 @@ const findPageOfType = async (value: unknown, type: "TODO" | "EXCEL") => {
 
 // ---- To-do and spreadsheet formats (mirrors app/src/components/TodoEditor.tsx and SpreadsheetEditor.tsx) ----
 
-interface TodoItem {
-  id: string;
-  title: string;
-  description: string;
-  completed: boolean;
-  createdAt: string;
-}
-
 type Cells = Record<string, { value: string; formula?: string }>;
 
 const parseJson = <T>(text: string, fallback: T): T => {
@@ -56,7 +49,6 @@ const parseJson = <T>(text: string, fallback: T): T => {
   }
 };
 
-const todosOf = (text: string) => parseJson<{ todos?: TodoItem[] }>(text, {}).todos ?? [];
 
 /** Same id shape as the editor's generateId(). */
 const todoId = () => Math.random().toString(36).substring(2, 9);
@@ -304,8 +296,8 @@ const pageTools: Record<string, Tool> = {
     definition: {
       name: "update_todos",
       description:
-        "Modifie une liste de tâches (page TODO) : ajoute, met à jour ou supprime des tâches. " +
-        "Les ids viennent de read_page. Les tâches ajoutées vont à la fin, dans l’ordre donné.",
+        "Modifie une liste de tâches (page TODO) : ajoute, met à jour ou supprime des tâches, avec échéance (due), priorité, rappel (remind) et sous-tâches (parentId = id d’une tâche existante). " +
+        "Les ids viennent de read_page. Les tâches ajoutées vont à la fin, dans l’ordre donné (une sous-tâche juste après sa tâche parente).",
       parameters: {
         type: "object",
         properties: {
@@ -314,7 +306,7 @@ const pageTools: Record<string, Tool> = {
             type: "array",
             items: {
               type: "object",
-              properties: { title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" } },
+              properties: { title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" } },
               required: ["title"],
             },
           },
@@ -322,7 +314,7 @@ const pageTools: Record<string, Tool> = {
             type: "array",
             items: {
               type: "object",
-              properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" } },
+              properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" } },
               required: ["id"],
             },
           },
@@ -341,26 +333,46 @@ const pageTools: Record<string, Tool> = {
 
       const removed = new Set(Array.isArray(remove) ? remove.map(String) : []);
       todos = todos.filter((t) => !removed.has(t.id));
+      const extrasOf = (item: Record<string, unknown>) => {
+        try {
+          const extras = todoExtras(item);
+          if (extras.parentId && !todos.some((t) => t.id === extras.parentId)) throw new Error(`Tâche parente introuvable : ${extras.parentId}.`);
+          return extras;
+        } catch (error) {
+          throw new ToolError((error as Error).message);
+        }
+      };
       for (const change of Array.isArray(update) ? update : []) {
+        const extras = extrasOf(change ?? {});
         todos = todos.map((t) =>
           t.id !== String(change.id)
             ? t
-            : {
+            : withExtras({
                 ...t,
                 ...(typeof change.title === "string" && { title: change.title }),
                 ...(typeof change.description === "string" && { description: change.description }),
                 ...(typeof change.completed === "boolean" && { completed: change.completed }),
-              },
+              }, extras),
         );
       }
-      const added = (Array.isArray(add) ? add : []).map((item) => ({
+      const added = (Array.isArray(add) ? add : []).map((item) => withExtras({
         id: todoId(),
         title: string(item?.title, "add.title"),
         description: typeof item?.description === "string" ? item.description : "",
         completed: item?.completed === true,
         createdAt: new Date().toISOString(),
-      }));
-      todos.push(...added);
+      }, extrasOf(item ?? {})));
+      // A sub-task goes after its parent's last sub-task; other tasks at the end.
+      for (const item of added) {
+        const parentIndex = item.parentId ? todos.findIndex((t) => t.id === item.parentId) : -1;
+        if (parentIndex < 0) {
+          todos.push(item);
+          continue;
+        }
+        let at = parentIndex + 1;
+        while (at < todos.length && todos[at].parentId === item.parentId) at++;
+        todos.splice(at, 0, item);
+      }
       await reviseDocument(page.id, ctx.userId, { text: JSON.stringify({ todos }) }, { expectedLastUpdate: page.last_update });
       ctx.changed.add(page.id);
       const parts = [added.length && `${added.length} ajoutée(s)`, Array.isArray(update) && update.length && `${update.length} modifiée(s)`, removed.size && `${removed.size} supprimée(s)`].filter(Boolean);

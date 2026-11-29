@@ -11,6 +11,7 @@ describe("export", () => {
   });
   it("exports to-dos as a checklist and spreadsheets as CSV", () => {
     expect(todosToMarkdown("Courses", JSON.stringify({ todos: [{ title: "Pain", completed: true }, { title: "Lait", description: "demi-écrémé" }] }))).toBe("# Courses\n\n- [x] Pain\n- [ ] Lait\n  demi-écrémé\n");
+    expect(todosToMarkdown("Voyage", JSON.stringify({ todos: [{ id: "a", title: "Préparer", due: "2026-12-01" }, { id: "b", title: "Billets", parentId: "a", due: "2026-11-30T18:00" }] }))).toBe("# Voyage\n\n- [ ] Préparer (échéance 2026-12-01)\n  - [ ] Billets (échéance 2026-11-30 18:00)\n");
     expect(cellsToCsv(JSON.stringify({ A1: { value: "Nom" }, B1: { value: "Prix" }, A2: { value: "Lampe, laiton" }, B2: { value: "39" } }))).toBe('Nom,Prix\n"Lampe, laiton",39\n');
   });
 });

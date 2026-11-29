@@ -6,6 +6,7 @@ import config from "./config/config";
 import { assertConfig } from "./config/validateConfig";
 import { startAppWorker } from "./jobs/appWorker";
 import { resyncAiSchedules } from "./services/aiScheduleService";
+import { scheduleTodoReminders } from "./services/todoService";
 import { purgeExpiredTrash } from "./services/documentService";
 import { migrateLegacySchedulerJobs } from "./services/schedulerService";
 
@@ -27,6 +28,7 @@ setInterval(purgeTrash, 6 * 60 * 60 * 1000).unref();
 // Alerts, notifications, reminders and scheduled assistant runs (queue "app").
 startAppWorker();
 resyncAiSchedules().catch((error) => console.error("Could not resync the scheduled assistant runs:", error));
+scheduleTodoReminders().catch((error) => console.error("Could not schedule the to-do reminders:", error));
 
 app.listen(config.port, () => {
   console.log(`Server running on port ${config.port}`);

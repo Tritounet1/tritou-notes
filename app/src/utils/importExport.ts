@@ -29,15 +29,20 @@ export const exportMarkdown = (title: string, text: string, pageTitles: Map<numb
   return `# ${title || "Sans titre"}\n\n${body}\n`;
 };
 
-/** A to-do page as a Markdown checklist (notes indented under their task). */
+/** A to-do page as a Markdown checklist (sub-tasks and notes indented under their task). */
 export const todosToMarkdown = (title: string, data: string) => {
-  let todos: { title: string; description?: string; completed?: boolean }[] = [];
+  let todos: { id?: string; title: string; description?: string; completed?: boolean; due?: string; parentId?: string }[] = [];
   try {
     todos = JSON.parse(data || "{}").todos ?? [];
   } catch {
     // Unreadable: an empty list.
   }
-  const lines = todos.map((todo) => `- [${todo.completed ? "x" : " "}] ${todo.title}${todo.description ? `\n  ${todo.description.replace(/\n/g, "\n  ")}` : ""}`);
+  const line = (todo: (typeof todos)[number], indent: string) =>
+    `${indent}- [${todo.completed ? "x" : " "}] ${todo.title}${todo.due ? ` (échéance ${todo.due.replace("T", " ")})` : ""}${todo.description ? `\n${indent}  ${todo.description.replace(/\n/g, `\n${indent}  `)}` : ""}`;
+  const ids = new Set(todos.map((todo) => todo.id));
+  const lines = todos
+    .filter((todo) => !(todo.parentId && ids.has(todo.parentId)))
+    .flatMap((todo) => [line(todo, ""), ...todos.filter((child) => child.parentId && child.parentId === todo.id).map((child) => line(child, "  "))]);
   return `# ${title || "Sans titre"}\n\n${lines.join("\n")}\n`;
 };
 

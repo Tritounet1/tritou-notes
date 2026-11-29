@@ -94,4 +94,31 @@ describe("pastedLines", () => {
   it("drops list markers and empty lines", () => {
     expect(pastedLines("- a\n* b\n+ c\n1. d\n2) e\n• f\n- [x] g\n[ ] h\n\n  i  ")).toEqual(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
   });
+
+  it("makes a sub-task with Tab, back with Shift+Tab, and checks sub-tasks with their task", () => {
+    const onChange = vi.fn();
+    render(<TodoEditor data={data(["Voyage"], ["Billets"])} onChange={onChange} />);
+    const billets = screen.getByDisplayValue("Billets");
+    fireEvent.keyDown(billets, { key: "Tab" });
+    expect(JSON.parse(onChange.mock.calls.at(-1)![0]).todos[1].parentId).toBe("t0");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Voyage" }));
+    expect(saved(onChange).map((todo) => todo.completed)).toEqual([true, true]);
+    fireEvent.keyDown(screen.getByDisplayValue("Billets"), { key: "Tab", shiftKey: true });
+    expect(JSON.parse(onChange.mock.calls.at(-1)![0]).todos[1].parentId).toBeUndefined();
+  });
+
+  it("sets a due date, a priority and a reminder from the task options", () => {
+    const onChange = vi.fn();
+    render(<TodoEditor data={data(["Garage"])} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Échéance, priorité et rappel" }));
+    fireEvent.change(screen.getByLabelText("Date d’échéance"), { target: { value: "2030-01-15" } });
+    fireEvent.change(screen.getByLabelText("Heure d’échéance"), { target: { value: "18:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Haute" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Me le rappeler/ }));
+    expect(JSON.parse(onChange.mock.calls.at(-1)![0]).todos[0]).toMatchObject({ due: "2030-01-15T18:30", priority: "high", remind: true });
+    fireEvent.click(screen.getByRole("button", { name: "Retirer l’échéance" }));
+    const last = JSON.parse(onChange.mock.calls.at(-1)![0]).todos[0];
+    expect(last.due).toBeUndefined();
+    expect(last.remind).toBeUndefined();
+  });
 });

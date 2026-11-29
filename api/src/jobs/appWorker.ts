@@ -5,6 +5,7 @@ import { prisma } from "../config/prismaClient";
 import { runAiSchedule } from "../services/aiScheduleService";
 import { evaluateAlerts } from "../services/alertService";
 import { notify } from "../services/notificationService";
+import { sendDueReminders } from "../services/todoService";
 
 // Jobs run by the API process (queue "app", see config/queue.ts). Handlers are registered by
 // name; each feature adds its own.
@@ -19,6 +20,8 @@ export const appJobHandlers: Record<string, AppJobHandler> = {
     if (newlyFailing.length) await notifyFailures(schedulerId, newlyFailing);
     return { alerts, failing: newlyFailing.length };
   },
+  /** Every 5 minutes: to-do reminders that are due. */
+  "todo-reminders": async () => ({ sent: await sendDueReminders() }),
   /** A scheduled assistant run (cron of an AiSchedule, or "run now"). */
   "ai-schedule": async (job) => ({ result: await runAiSchedule((job.data as { aiScheduleId: number }).aiScheduleId) }),
 };

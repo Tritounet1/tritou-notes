@@ -26,6 +26,7 @@ import userRoutes from "./routes/userRoutes";
 import trashRoutes from "./routes/trashRoutes";
 import alertRoutes from "./routes/alertRoutes";
 import notificationRoutes from "./routes/notificationRoutes";
+import todoRoutes from "./routes/todoRoutes";
 
 const app = express();
 app.disable("x-powered-by");
@@ -88,6 +89,7 @@ app.use("/api/folders", folderRoutes);
 app.use("/api/trash", trashRoutes);
 app.use("/api/alerts", alertRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/todos", todoRoutes);
 app.use("/api/document-histories", documentHistoryRoutes);
 app.use("/api/scrapers", scraperRoutes);
 app.use("/api/instance-scrape", instanceScrapeRoutes);

@@ -55,6 +55,7 @@ model Document {
   documentHistories DocumentHistory[]
   conversations     Conversation[]
   images            DocumentImage[]
+  todoReminders     TodoReminder[]
   // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
   // page that was trashed, restored with its sub-pages. Purged after 30 days.
   deleted_at        DateTime?
@@ -375,4 +376,17 @@ model AiSchedule {
   created_at     DateTime      @default(now())
 
   @@index([userId])
+}
+
+// Reminders already sent for to-do tasks (the page itself is never modified by a reminder).
+// A changed due date gives a new row, so the task is reminded again.
+model TodoReminder {
+  id         Int      @id @default(autoincrement())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  documentId Int
+  todoId     String
+  due        String
+  sent_at    DateTime @default(now())
+
+  @@unique([documentId, todoId, due])
 }

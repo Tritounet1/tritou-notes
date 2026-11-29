@@ -24,6 +24,7 @@ const UserPage = preloadable(() => import("./UserPage"), (module) => module.User
 const UsersPage = preloadable(() => import("./UsersPage"), (module) => module.UsersPage);
 const SettingsPage = preloadable(() => import("./SettingsPage"), (module) => module.SettingsPage);
 const TrashPage = preloadable(() => import("./TrashPage"), (module) => module.TrashPage);
+const TodayPage = preloadable(() => import("./TodayPage"), (module) => module.TodayPage);
 const AssistantPage = preloadable(() => import("./AssistantPage"), (module) => module.AssistantPage);
 
 /**
@@ -46,6 +47,7 @@ const ROUTE_CHUNKS: [RegExp, { preload: () => Promise<unknown> }][] = [
   [/^\/settings/, SettingsPage],
   [/^\/assistant/, AssistantPage],
   [/^\/trash/, TrashPage],
+  [/^\/today/, TodayPage],
 ];
 void ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1].preload().catch(() => {});
 const openedDocument = window.location.pathname.match(/^\/document\/(\d+)/)?.[1];
@@ -208,6 +210,14 @@ export const App = () => {
             element={
               <ProtectedRoute>
                 <AssistantPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/today"
+            element={
+              <ProtectedRoute>
+                <TodayPage />
               </ProtectedRoute>
             }
           />
