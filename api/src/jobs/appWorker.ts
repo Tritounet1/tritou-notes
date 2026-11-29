@@ -46,7 +46,7 @@ export const notifyFailures = async (schedulerId: number, failing: FailingUrl[])
   const recipients = new Set([...admins.map((user) => user.id), ...watchers.map((alert) => alert.userId)]);
   const title = `« ${scheduler.title} » : ${failing.length} URL ${failing.length > 1 ? "échouent" : "échoue"} depuis 3 exécutions`;
   const body = failing.map(({ url, error }) => `${url}${error ? ` : ${error}` : ""}`).join("\n");
-  for (const userId of recipients) await notify(userId, { title, body, link: `/scraping-scheduler/${schedulerId}`, email: true });
+  for (const userId of recipients) await notify(userId, { title, body, link: `/scraping-scheduler/${schedulerId}`, email: true, kind: "failure" });
 };
 
 export const startAppWorker = () => {

@@ -33,6 +33,7 @@ model User {
   favoritePages     DocumentFavorite[]
   pageVisits        DocumentVisit[]
   comments          Comment[]
+  notificationChannels NotificationChannel[]
 }
 
 model Document {
@@ -446,4 +447,28 @@ model Comment {
 
   @@index([documentId, created_at])
   @@index([parentId])
+}
+
+enum ChannelType {
+  TELEGRAM
+  DISCORD
+  WEBHOOK
+}
+
+// Where a user's notifications are also sent (besides the app and email).
+model NotificationChannel {
+  id         Int         @id @default(autoincrement())
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  type       ChannelType
+  name       String
+  /// Encrypted JSON: { botToken, chatId } (Telegram), { url } (Discord, webhook), { secret? }.
+  config     String
+  /// Kinds of notifications sent here: alert, failure, reminder, mention, assistant.
+  events     String[]
+  active     Boolean     @default(true)
+  last_error String?
+  created_at DateTime    @default(now())
+
+  @@index([userId])
 }

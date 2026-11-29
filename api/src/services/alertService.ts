@@ -116,6 +116,7 @@ export const evaluateAlerts = async (schedulerId: number) => {
       body: lines.join("\n"),
       link: `/scraping-scheduler/${schedulerId}`,
       email: alert.email,
+      kind: "alert",
     });
   }
   return fired;

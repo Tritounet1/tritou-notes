@@ -68,6 +68,7 @@ export const sendDueReminders = async (now = new Date()) => {
         body: `${page.title || "Liste de tâches"} · échéance ${when}${todo.description ? `\n${todo.description}` : ""}`,
         link: `/document/${page.id}`,
         email: true,
+        kind: "reminder",
       });
       sent += 1;
     }

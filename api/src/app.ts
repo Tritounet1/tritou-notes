@@ -28,6 +28,7 @@ import alertRoutes from "./routes/alertRoutes";
 import notificationRoutes from "./routes/notificationRoutes";
 import todoRoutes from "./routes/todoRoutes";
 import commentRoutes from "./routes/commentRoutes";
+import channelRoutes from "./routes/channelRoutes";
 
 const app = express();
 app.disable("x-powered-by");
@@ -92,6 +93,7 @@ app.use("/api/alerts", alertRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/todos", todoRoutes);
 app.use("/api/comments", commentRoutes);
+app.use("/api/notification-channels", channelRoutes);
 app.use("/api/document-histories", documentHistoryRoutes);
 app.use("/api/scrapers", scraperRoutes);
 app.use("/api/instance-scrape", instanceScrapeRoutes);

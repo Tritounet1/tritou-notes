@@ -29,14 +29,14 @@ const notifyComment = async (comment: { id: number; body: string; documentId: nu
   const notified = new Set<number>([author.id]);
   for (const user of await mentionedUsers(comment.body, author.id)) {
     notified.add(user.id);
-    await notify(user.id, { title: `${author.username} vous a mentionné sur « ${pageTitle || "Sans titre"} »`, body: excerpt, link });
+    await notify(user.id, { title: `${author.username} vous a mentionné sur « ${pageTitle || "Sans titre"} »`, body: excerpt, link, kind: "mention" });
   }
   if (comment.parentId) {
     const thread = await prisma.comment.findMany({ where: { OR: [{ id: comment.parentId }, { parentId: comment.parentId }] }, select: { authorId: true } });
     for (const { authorId } of thread) {
       if (authorId === null || notified.has(authorId)) continue;
       notified.add(authorId);
-      await notify(authorId, { title: `${author.username} a répondu sur « ${pageTitle || "Sans titre"} »`, body: excerpt, link });
+      await notify(authorId, { title: `${author.username} a répondu sur « ${pageTitle || "Sans titre"} »`, body: excerpt, link, kind: "mention" });
     }
   }
 };

@@ -5,6 +5,7 @@ import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
 import { AiSettings } from "./components/AiSettings";
 import { McpSettings } from "./components/McpSettings";
+import { NotificationSettings } from "./components/NotificationSettings";
 
 const EyeIcon = ({ open }: { open: boolean }) => (
   <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
@@ -66,9 +67,9 @@ export const SettingsPage = () => {
   const [confirm, confirmDialog] = useConfirm();
   // The tab lives in the URL (/settings?tab=mcp), so links (from the assistant too) open it.
   const [searchParams, setSearchParams] = useSearchParams();
-  type Tab = "account" | "ai" | "mail" | "mcp";
+  type Tab = "account" | "notifications" | "ai" | "mail" | "mcp";
   const requested = searchParams.get("tab") as Tab | null;
-  const tab: Tab = requested === "mcp" || (isAdmin && (requested === "ai" || requested === "mail")) ? requested : "account";
+  const tab: Tab = requested === "mcp" || requested === "notifications" || (isAdmin && (requested === "ai" || requested === "mail")) ? requested : "account";
   const setTab = (next: Tab) => setSearchParams(next === "account" ? {} : { tab: next }, { replace: true });
   const [ai, setAi] = useState({ keySet: false, textModel: null as string | null, imageModel: null as string | null });
   const [settingsId, setSettingsId] = useState<number | null>(null);
@@ -232,6 +233,7 @@ export const SettingsPage = () => {
 
   const tabs = [
     ["account", "Mon compte"],
+    ["notifications", "Notifications"],
     ...(isAdmin
       ? [
           ["ai", "Intelligence artificielle"],
@@ -240,7 +242,7 @@ export const SettingsPage = () => {
       : []),
     // Personal tokens: every user can connect Claude with their own permissions.
     ["mcp", "MCP"],
-  ] as ["account" | "ai" | "mail" | "mcp", string][];
+  ] as [Tab, string][];
 
   const initials = (user?.username ?? "?").slice(0, 2).toUpperCase();
 
@@ -418,6 +420,7 @@ export const SettingsPage = () => {
           )}
 
           {tab === "mcp" && <McpSettings />}
+          {tab === "notifications" && <NotificationSettings onFeedback={(message, ok = true) => showFeedback(ok ? "success" : "error", message)} />}
         </div>
       </div>
     </div>

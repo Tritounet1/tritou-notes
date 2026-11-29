@@ -112,7 +112,7 @@ export const runAiSchedule = async (aiScheduleId: number) => {
   if (!schedule) return "missing";
   const fail = async (message: string) => {
     await prisma.aiSchedule.update({ where: { id: schedule.id }, data: { last_run_at: new Date(), last_error: message, next_run_at: schedule.active ? nextCronRun(schedule.cron) : null } });
-    await notify(schedule.userId, { title: `« ${schedule.title} » n’a pas pu s’exécuter`, body: message, link: "/assistant", email: schedule.email });
+    await notify(schedule.userId, { title: `« ${schedule.title} » n’a pas pu s’exécuter`, body: message, link: "/assistant", email: schedule.email, kind: "assistant" });
     return "failed";
   };
   const ctx = await userContext(schedule.userId);
@@ -142,7 +142,7 @@ export const runAiSchedule = async (aiScheduleId: number) => {
       data: { updated_at: new Date(), ...(usage && { tokens_in: { increment: usage.tokensIn }, tokens_out: { increment: usage.tokensOut }, cost: { increment: usage.cost } }) },
     });
     await prisma.aiSchedule.update({ where: { id: schedule.id }, data: { last_run_at: new Date(), last_error: null, next_run_at: schedule.active ? nextCronRun(schedule.cron) : null } });
-    await notify(schedule.userId, { title: `« ${schedule.title} » est prête`, body: answer.slice(0, 3_500) || "Réponse disponible dans l’assistant.", link: `/assistant?c=${conversation.id}`, email: schedule.email });
+    await notify(schedule.userId, { title: `« ${schedule.title} » est prête`, body: answer.slice(0, 3_500) || "Réponse disponible dans l’assistant.", link: `/assistant?c=${conversation.id}`, email: schedule.email, kind: "assistant" });
     return "done";
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Erreur inconnue");

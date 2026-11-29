@@ -1,6 +1,7 @@
 import { sendEmail } from "../config/mailClient";
 import { prisma } from "../config/prismaClient";
 import config from "../config/config";
+import { deliverToChannels, type NotificationKind } from "./channelService";
 
 // In-app notifications, optionally sent by email too (when SMTP is set in Paramètres).
 
@@ -10,6 +11,8 @@ export interface NotificationInput {
   /** In-app path, opened from the notification (and linked from the email). */
   link?: string | null;
   email?: boolean;
+  /** Kind of notification: also sent to the user's Telegram / Discord / webhook channels of this kind. */
+  kind?: NotificationKind;
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -37,5 +40,7 @@ export const notify = async (userId: number, input: NotificationInput) => {
       );
     }
   }
+  // Channels are sent in the background (a slow webhook never delays the caller).
+  if (input.kind) void deliverToChannels(userId, { kind: input.kind, title: input.title, body: input.body, link: input.link }).catch(() => undefined);
   return notification;
 };
