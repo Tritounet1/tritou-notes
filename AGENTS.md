@@ -14,7 +14,7 @@ Install dependencies separately in the root, `app/` and `api/`; these are separa
 - `docker compose up -d database redis`: start local backing services.
 - `npm run dev`: run the API, worker, and Vite frontend concurrently.
 - `npm run lint`: lint the API and frontend with ESLint.
-- `npm --prefix api test`: run backend Vitest tests; use `npm --prefix api run test:watch` during development.
+- `npm --prefix api test`: run backend Vitest tests; use `npm --prefix api run test:watch` during development. `npm --prefix app test` runs the frontend tests.
 - `cd api && npx prisma generate`: generate the API database client; `npm --prefix api run migrate`: apply the database migrations.
 - `npm run build`: compile the API (with its Prisma client and sandbox bundle) and the frontend; `npm --prefix api run build` and `npm --prefix app run build` build one side.
 
@@ -24,11 +24,11 @@ Use TypeScript, two-space indentation, and existing file-local quote and semicol
 
 ## Testing Guidelines
 
-Add behavior-focused Vitest tests as `api/src/__tests__/<feature>.test.ts`, using `describe`, `it`, and `expect`. Mock external dependencies when appropriate. No coverage threshold or frontend/MCP test runner is configured. Run relevant builds and lint alongside backend tests; manually verify UI changes.
+Add behavior-focused Vitest tests as `api/src/__tests__/<feature>.test.ts`, using `describe`, `it`, and `expect`. Mock external dependencies when appropriate. Frontend tests are Vitest + Testing Library files next to the code (`app/src/**/*.test.ts(x)`, jsdom, setup in `app/src/test/setup.ts`); run them with `npm --prefix app test`. No coverage threshold or MCP test runner is configured. Run relevant builds and lint alongside backend tests; manually verify UI changes.
 
 ## Commit & Pull Request Guidelines
 
-Follow history's `feat: <summary>` and `fix: <summary>` convention. Keep commits focused. PRs should explain behavior changes, link relevant issues, record validation commands, and include screenshots for UI changes. CI checks API/frontend lint, backend tests, builds, and Knip dependency reports.
+Follow history's `feat: <summary>` and `fix: <summary>` convention. Keep commits focused. PRs should explain behavior changes, link relevant issues, record validation commands, and include screenshots for UI changes. CI checks API/frontend lint, backend and frontend tests, builds, and Knip dependency reports.
 
 ## Configuration
 

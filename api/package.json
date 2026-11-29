@@ -2,7 +2,7 @@
   "name": "api",
   "version": "1.0.0",
   "description": "",
-  "main": "server.js",
+  "main": "dist/server.js",
   "scripts": {
     "build": "npm run build:sandbox && tsc",
     "build:sandbox": "node scripts/build-sandbox.mjs",
