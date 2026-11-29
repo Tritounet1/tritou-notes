@@ -5,6 +5,7 @@ import { assertScrapableUrl } from "../scraping/networkGuard";
 import { createInstance } from "../services/instanceService";
 import { assertValidCron, deleteScheduler, updateScheduler } from "../services/schedulerService";
 import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
+import { ALERT_OPERATORS, describeAlert, parseAlert } from "../services/alertService";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type Tool, type ToolContext } from "./toolKit";
 
 // Scrapers, schedulers and instances: the assistant can do everything the Scraping pages do,
@@ -309,6 +310,72 @@ export const scrapingTools: Record<string, Tool> = {
       };
       const updated = await updateScheduler(scheduler.id, ctx.userId, changes);
       return { output: { ok: true, status: updated.status, cron_expression: updated.cron_expression }, summary: `Planificateur modifié : ${label(updated.title)}${changedFields(changes)}` };
+    },
+  },
+
+  list_alerts: {
+    definition: {
+      name: "list_alerts",
+      description: "Liste les alertes de l’utilisateur sur ses planificateurs (« préviens-moi quand… »), éventuellement pour un seul planificateur.",
+      parameters: { type: "object", properties: { schedulerId: { type: "integer" } } },
+    },
+    run: async ({ schedulerId }, ctx) => {
+      requirePermission(ctx, "accessScrapersPage");
+      const alerts = await prisma.schedulerAlert.findMany({
+        where: { userId: ctx.userId, ...(schedulerId !== undefined && { schedulerId: positiveInt(schedulerId, "planificateur") }) },
+        select: { id: true, schedulerId: true, field: true, operator: true, value: true, email: true, active: true, last_triggered_at: true },
+      });
+      return { output: alerts.map((alert) => ({ ...alert, label: describeAlert(alert) })), summary: `${count(alerts.length, "alerte")} listée${alerts.length > 1 ? "s" : ""}` };
+    },
+  },
+
+  create_alert: {
+    definition: {
+      name: "create_alert",
+      description:
+        "Crée une alerte pour l’utilisateur sur les résultats d’un planificateur, évaluée après chaque exécution : notification dans l’app (et e-mail si email=true) " +
+        "quand la valeur du champ d’un élément passe sous (BELOW) ou au-dessus (ABOVE) d’un seuil, change (CHANGES) ou contient un texte (CONTAINS). " +
+        "Elle se déclenche au moment où la condition devient vraie, pas à chaque exécution. Lis d’abord un résultat (read_scheduler) pour connaître le nom du champ (ex. \"price\").",
+      parameters: {
+        type: "object",
+        properties: {
+          schedulerId: { type: "integer" },
+          field: { type: "string", description: "Chemin pointé de la valeur dans chaque élément, ex. price" },
+          operator: { type: "string", enum: [...ALERT_OPERATORS] },
+          value: { type: "string", description: "Seuil (BELOW / ABOVE) ou texte (CONTAINS)" },
+          email: { type: "boolean", description: "Envoyer aussi un e-mail (par défaut oui)" },
+        },
+        required: ["schedulerId", "field", "operator"],
+      },
+    },
+    run: async ({ schedulerId, field, operator, value, email }, ctx) => {
+      requirePermission(ctx, "accessScrapersPage");
+      const scheduler = await findScheduler(schedulerId);
+      let data;
+      try {
+        data = parseAlert({ field, operator, value, email });
+      } catch (error) {
+        throw new ToolError((error as Error).message);
+      }
+      const alert = await prisma.schedulerAlert.create({
+        data: { schedulerId: scheduler.id, userId: ctx.userId, field: data.field!, operator: data.operator!, value: data.value ?? null, email: data.email ?? true },
+      });
+      return { output: { id: alert.id, label: describeAlert(alert) }, summary: `Alerte créée sur ${label(scheduler.title)} : ${describeAlert(alert)}` };
+    },
+  },
+
+  delete_alert: {
+    definition: {
+      name: "delete_alert",
+      description: "Supprime une alerte de l’utilisateur (list_alerts donne les id).",
+      parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+    },
+    run: async ({ id }, ctx) => {
+      requirePermission(ctx, "accessScrapersPage");
+      const alert = await prisma.schedulerAlert.findFirst({ where: { id: positiveInt(id, "alerte"), userId: ctx.userId } });
+      if (!alert) throw new ToolError(`L’alerte ${id} n’existe pas.`);
+      await prisma.schedulerAlert.delete({ where: { id: alert.id } });
+      return { output: { ok: true }, summary: `Alerte supprimée : ${describeAlert(alert)}` };
     },
   },
 

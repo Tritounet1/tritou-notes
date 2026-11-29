@@ -10,6 +10,7 @@ import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import config from "./config/config";
 import { prisma } from "./config/prismaClient";
 import { assertConfig } from "./config/validateConfig";
+import { appQueue } from "./config/queue";
 import { nextCronRun } from "./utils/cronSchedule";
 import type { Prisma } from "./generated/prisma/client";
 import { guardPageRequests } from "./scraping/networkGuard";
@@ -228,6 +229,8 @@ const runScheduler = async (schedulerId: number) => {
         next_run_at: scheduler?.cron_expression ? nextCronRun(scheduler.cron_expression) : null,
       },
     });
+    // Alerts and failure notifications are handled by the API (it holds the mail settings).
+    await appQueue.add("scheduler-run", { schedulerId, failures }).catch((error) => console.error("Could not queue the alerts:", errorMessage(error)));
     console.log("Finish scheduled scraping for scheduler: ", schedulerId);
   } catch (error) {
     await prisma.scrapingScheduler

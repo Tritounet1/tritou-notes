@@ -72,3 +72,7 @@ Sources : [connexion](../../../api/src/controllers/authController.ts), [cookies]
 Le mot de passe actuel est vérifié avant toute écriture. Le nouveau doit être une chaîne d’au moins 8 caractères et de 72 octets UTF-8 maximum, pour éviter la troncature de bcrypt. Seul le hash est enregistré. Les requêtes sans authentification, avec mot de passe actuel incorrect ou avec saisie invalide sont refusées.
 
 Les routes `GET /api/settings` et `PUT /api/settings/:id` conservent leur middleware administrateur : un compte standard ne peut ni lire la configuration globale ni modifier les secrets OpenRouter ou SMTP, même par appel HTTP direct.
+
+## Alertes et notifications
+
+Après chaque exécution d’un planificateur, le worker ajoute une tâche `scheduler-run` à la file BullMQ `app`. Cette file est traitée par l’API (`api/src/jobs/appWorker.ts`), qui détient les réglages SMTP chiffrés que le worker n’a pas. L’API évalue alors les alertes actives du planificateur (`api/src/services/alertService.ts`) sur le dernier résultat valide de chaque URL : `BELOW` / `ABOVE` (seuil numérique, lu dans un texte comme « 1 299,90 € »), `CHANGES` et `CONTAINS`. Une alerte se déclenche quand la condition devient vraie pour un élément (ou quand sa valeur change), grâce à l’état gardé dans `SchedulerAlert.last_state`, et non à chaque exécution. Chaque déclenchement crée une `Notification` (cloche de la barre latérale) et, si demandé, un e-mail. Les alertes sont propres à chaque utilisateur (`/api/alerts`, outils `list_alerts`, `create_alert`, `delete_alert`).

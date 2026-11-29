@@ -6,6 +6,8 @@ vi.mock("@prisma/adapter-pg", () => ({ PrismaPg: class { constructor(options: un
 vi.mock("../generated/prisma/client", () => ({ PrismaClient: class { constructor(options: unknown) { mocks.prisma(options); } } }));
 vi.mock("../app", () => ({ default: { listen: mocks.listen } }));
 vi.mock("../services/schedulerService", () => ({ migrateLegacySchedulerJobs: mocks.migrate }));
+vi.mock("../services/documentService", () => ({ purgeExpiredTrash: async () => 0 }));
+vi.mock("../jobs/appWorker", () => ({ startAppWorker: () => undefined }));
 vi.mock("dotenv", () => ({ default: { config: mocks.dotenv } }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });

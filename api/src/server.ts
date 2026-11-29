@@ -4,6 +4,7 @@ dotenv.config();
 import app from "./app";
 import config from "./config/config";
 import { assertConfig } from "./config/validateConfig";
+import { startAppWorker } from "./jobs/appWorker";
 import { purgeExpiredTrash } from "./services/documentService";
 import { migrateLegacySchedulerJobs } from "./services/schedulerService";
 
@@ -21,6 +22,9 @@ const purgeTrash = () =>
     .catch((error) => console.error("Could not purge the trash:", error));
 void purgeTrash();
 setInterval(purgeTrash, 6 * 60 * 60 * 1000).unref();
+
+// Alerts, notifications, reminders and scheduled assistant runs (queue "app").
+startAppWorker();
 
 app.listen(config.port, () => {
   console.log(`Server running on port ${config.port}`);

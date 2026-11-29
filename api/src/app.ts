@@ -24,6 +24,8 @@ import linkPreviewRoutes from "./routes/linkPreviewRoutes";
 import userPermissionsRoutes from "./routes/userPermissionsRoutes";
 import userRoutes from "./routes/userRoutes";
 import trashRoutes from "./routes/trashRoutes";
+import alertRoutes from "./routes/alertRoutes";
+import notificationRoutes from "./routes/notificationRoutes";
 
 const app = express();
 app.disable("x-powered-by");
@@ -84,6 +86,8 @@ app.use(authHandler);
 app.use("/api/documents", documentRoutes);
 app.use("/api/folders", folderRoutes);
 app.use("/api/trash", trashRoutes);
+app.use("/api/alerts", alertRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.use("/api/document-histories", documentHistoryRoutes);
 app.use("/api/scrapers", scraperRoutes);
 app.use("/api/instance-scrape", instanceScrapeRoutes);

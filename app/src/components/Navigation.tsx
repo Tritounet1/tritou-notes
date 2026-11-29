@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
+import { NotificationBell } from "./NotificationBell";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -80,15 +81,18 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
 
   return (
     <nav aria-label="Navigation principale" className="flex flex-col gap-[18px] px-2.5 py-3.5 text-ink-2">
-      <Link to="/dashboard" className="flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] min-h-11 hover:bg-black/[0.04]">
-        <span className="w-[30px] h-[30px] rounded-[9px] bg-ink text-neon flex items-center justify-center font-display font-extrabold text-lg -rotate-6">
-          t
-        </span>
-        <span className="flex flex-col leading-tight">
-          <span className="font-display font-bold text-base text-ink tracking-tight">tritou</span>
-          <span className="text-xs text-muted truncate">Espace de {user?.username}</span>
-        </span>
-      </Link>
+      <div className="flex items-center gap-1">
+              <Link to="/dashboard" className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 rounded-[10px] min-h-11 hover:bg-black/[0.04]">
+          <span className="w-[30px] h-[30px] rounded-[9px] bg-ink text-neon flex items-center justify-center font-display font-extrabold text-lg -rotate-6">
+            t
+          </span>
+          <span className="flex flex-col leading-tight">
+            <span className="font-display font-bold text-base text-ink tracking-tight">tritou</span>
+            <span className="text-xs text-muted truncate">Espace de {user?.username}</span>
+          </span>
+        </Link>
+        <NotificationBell />
+      </div>
 
       <div className="flex flex-col gap-0.5">
         <button

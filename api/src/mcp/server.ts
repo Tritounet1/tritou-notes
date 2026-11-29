@@ -15,7 +15,7 @@ export const MCP_INSTRUCTIONS = ["Tritou Notes : pages Markdown, tableurs, to-do
 export const READ_ONLY_TOOLS = new Set([
   "list_folders", "list_users", "list_pages", "search_pages", "read_page",
   "list_scrapers", "read_scraper", "list_schedulers", "read_scheduler",
-  "list_instances", "read_instance", "wait_for_instance", "list_trash",
+  "list_instances", "read_instance", "wait_for_instance", "list_trash", "list_alerts",
 ]);
 
 export interface McpIdentity {

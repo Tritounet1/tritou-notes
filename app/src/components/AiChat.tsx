@@ -85,6 +85,9 @@ const TOOL_LABELS: Record<string, string> = {
   delete_page: "Mise à la corbeille",
   list_trash: "Lecture de la corbeille",
   restore_page: "Restauration de la page",
+  list_alerts: "Lecture des alertes",
+  create_alert: "Création d’une alerte",
+  delete_alert: "Suppression d’une alerte",
   list_users: "Lecture des utilisateurs",
   update_user_permissions: "Mise à jour des permissions",
 };

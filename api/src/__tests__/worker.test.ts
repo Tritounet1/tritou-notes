@@ -5,10 +5,11 @@ const mocks = vi.hoisted(() => {
   process.env.SCRAPER_SETTLE_MS = "0";
   process.env.SCRAPE_DEADLINE_MS = "1000";
   process.env.WORKER_HEARTBEAT_FILE = `${process.env.TMPDIR ?? "/tmp"}/tritou-worker-heartbeat-test`;
-  return { process: undefined as undefined | ((job: { name: string; data: { id?: number; schedulerId?: number } }) => Promise<void>), run: vi.fn(), launch: vi.fn(), close: vi.fn(), kill: vi.fn(), guard: vi.fn(), runCode: vi.fn(), html: "<h1>Price</h1>", page: { setUserAgent: vi.fn(), setViewport: vi.fn(), setExtraHTTPHeaders: vi.fn(), setJavaScriptEnabled: vi.fn(), goto: vi.fn() } };
+  return { process: undefined as undefined | ((job: { name: string; data: { id?: number; schedulerId?: number } }) => Promise<void>), run: vi.fn(), launch: vi.fn(), close: vi.fn(), kill: vi.fn(), guard: vi.fn(), runCode: vi.fn(), appAdd: vi.fn().mockResolvedValue(undefined), html: "<h1>Price</h1>", page: { setUserAgent: vi.fn(), setViewport: vi.fn(), setExtraHTTPHeaders: vi.fn(), setJavaScriptEnabled: vi.fn(), goto: vi.fn() } };
 });
 vi.mock("dotenv", () => ({ default: { config: vi.fn() } }));
 vi.mock("ioredis", () => ({ default: class {} }));
+vi.mock("../config/queue", () => ({ appQueue: { add: mocks.appAdd } }));
 vi.mock("puppeteer-extra-plugin-stealth", () => ({ default: vi.fn() }));
 vi.mock("puppeteer-extra", () => ({ default: { use: vi.fn(), launch: mocks.launch } }));
 vi.mock("bullmq", () => ({ Worker: class { constructor(_name: string, process: typeof mocks.process) { mocks.process = process; } run = mocks.run; } }));
@@ -145,6 +146,8 @@ describe("scraping worker", () => {
     expect(db.instanceScrapeHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ scrapingSchedulerId: 3 }) });
     // Conditional: a scheduler deactivated during the run is left deactivated.
     expect(db.scrapingScheduler.updateMany).toHaveBeenLastCalledWith({ where: { id: 3, status: "RUNNING" }, data: { status: "ACTIVATE", update_at: expect.any(Date), next_run_at: expect.any(Date) } });
+    // The API evaluates the alerts of the run (it holds the mail settings).
+    expect(mocks.appAdd).toHaveBeenCalledWith("scheduler-run", { schedulerId: 3, failures: 0 });
   });
   it("skips the run of a scheduler deactivated before its job fired", async () => {
     db.scrapingScheduler.updateMany.mockResolvedValue({ count: 0 });

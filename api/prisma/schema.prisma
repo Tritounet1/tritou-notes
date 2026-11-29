@@ -27,6 +27,8 @@ model User {
   conversations     Conversation[]
   userPermissions   UserPermissions?
   mcpTokens         McpToken[]
+  alerts            SchedulerAlert[]
+  notifications     Notification[]
 }
 
 model Document {
@@ -94,6 +96,7 @@ model ScrapingScheduler {
   last_run_at             DateTime?
   next_run_at             DateTime?
   status                  ScrapingSchedulerStatus @default(DESACTIVATE)
+  alerts                  SchedulerAlert[]
   // How its results are shown in pages (see utils/schedulerDisplay.ts); null = the scraper's template.
   display                 Json?
   update_at               DateTime                @default(now()) @updatedAt
@@ -292,4 +295,49 @@ model DocumentImage {
   created_at DateTime @default(now())
 
   @@index([documentId])
+}
+
+enum AlertOperator {
+  BELOW
+  ABOVE
+  CHANGES
+  CONTAINS
+}
+
+// "Tell me when …" on a scheduler's results, for one user. Evaluated by the API after each run.
+model SchedulerAlert {
+  id                Int               @id @default(autoincrement())
+  scheduler         ScrapingScheduler @relation(fields: [schedulerId], references: [id], onDelete: Cascade)
+  schedulerId       Int
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            Int
+  /// Dotted path of the watched value in each scraped item ("price").
+  field             String
+  operator          AlertOperator
+  /// Threshold (BELOW / ABOVE) or text (CONTAINS).
+  value             String?
+  email             Boolean           @default(true)
+  active            Boolean           @default(true)
+  /// Last value or condition per item, so an alert fires when something changes, not at every run.
+  last_state        Json?
+  last_triggered_at DateTime?
+  created_at        DateTime          @default(now())
+
+  @@index([schedulerId])
+  @@index([userId])
+}
+
+// In-app notifications (scraping alerts, failures, reminders, scheduled assistant runs).
+model Notification {
+  id         Int       @id @default(autoincrement())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  title      String
+  body       String    @default("")
+  /// In-app path opened from the notification.
+  link       String?
+  read_at    DateTime?
+  created_at DateTime  @default(now())
+
+  @@index([userId, read_at])
 }
