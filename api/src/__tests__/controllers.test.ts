@@ -316,10 +316,14 @@ it("filters instance histories by their instance", async () => {
   expect(ctx.json).toHaveBeenCalledWith([]);
 });
 it("returns the latest document versions, oldest first", async () => {
-  db.documentHistory.findMany.mockResolvedValue([{ id: 3 }, { id: 2 }]);
+  const at = new Date("2026-11-01T10:00:00Z");
+  db.documentHistory.findMany
+    .mockResolvedValueOnce([{ id: 3, created_at: at, author: { username: "ana" } }, { id: 2, created_at: at, author: null }])
+    // Named versions older than the latest ones are listed too.
+    .mockResolvedValueOnce([{ id: 1, created_at: new Date("2026-01-01T10:00:00Z"), name: "Avant", author: null }]);
   const ctx = await call(documentHistory.getDocumentHistoriesByDocumentId);
-  expect(db.documentHistory.findMany).toHaveBeenCalledWith({ where: { documentId: 12 }, orderBy: [{ created_at: "desc" }, { id: "desc" }], take: MAX_VERSIONS });
-  expect(ctx.json).toHaveBeenCalledWith([{ id: 2 }, { id: 3 }]);
+  expect(db.documentHistory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { documentId: 12 }, orderBy: [{ created_at: "desc" }, { id: "desc" }], take: MAX_VERSIONS }));
+  expect(ctx.json.mock.calls[0][0].map((version: { id: number; authorName: string | null }) => [version.id, version.authorName])).toEqual([[1, null], [2, null], [3, "ana"]]);
 });
 
 it("lists pages without their content", async () => {
@@ -385,7 +389,7 @@ describe("document lifecycle", () => {
     db.documentHistory.findFirst.mockResolvedValue(null);
     db.documentHistory.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
     await call(documents.updateDocument, { text: "After" });
-    expect(db.documentHistory.findMany).toHaveBeenCalledWith({ where: { documentId: 12 }, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip: MAX_VERSIONS, select: { id: true } });
+    expect(db.documentHistory.findMany).toHaveBeenCalledWith({ where: { documentId: 12, name: null }, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip: MAX_VERSIONS, select: { id: true } });
     expect(db.documentHistory.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [1, 2] } } });
     db.documentHistory.deleteMany.mockClear();
     db.documentHistory.findMany.mockResolvedValue([]);
@@ -691,5 +695,24 @@ describe("scheduler list extras", () => {
     runs.forEach((r) => expect(Math.abs(new Date(r).getTime() - now.getTime())).toBeLessThanOrEqual(24 * 3_600_000));
     expect(cronRunsAround("not a cron", now)).toEqual([]);
     expect(cronRunsAround(null, now)).toEqual([]);
+  });
+});
+
+describe("named versions", () => {
+  it("names a version, saves the current state under a name, and restores a version", async () => {
+    db.documentHistory.findUnique.mockResolvedValue({ id: 5, documentId: 12, title: "Avant", text: "Ancien" });
+    await call(documentHistory.nameVersion, { name: "  Avant la refonte  " }, { params: { versionId: "5" } });
+    expect(db.documentHistory.update).toHaveBeenCalledWith({ where: { id: 5 }, data: { name: "Avant la refonte" } });
+
+    db.document.findFirst.mockResolvedValue({ id: 12, title: "T", text: "Actuel", public: false });
+    const saved = await call(documentHistory.saveNamedVersion, { name: "Jalon" }, { params: { id: "12" } });
+    expect(saved.res.status).toHaveBeenCalledWith(201);
+    expect(db.documentHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ text: "Actuel", name: "Jalon" }) });
+    const unnamed = await call(documentHistory.saveNamedVersion, { name: " " }, { params: { id: "12" } });
+    expect(unnamed.next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+
+    db.user.findFirst.mockResolvedValue({ id: 7 });
+    await call(documentHistory.restoreVersion, {}, { params: { versionId: "5" } });
+    expect(db.document.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ title: "Avant", text: "Ancien" }) }));
   });
 });

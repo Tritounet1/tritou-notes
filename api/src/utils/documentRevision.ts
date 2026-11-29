@@ -157,7 +157,7 @@ const hasRecentVersion = async (tx: Tx, documentId: number) => {
 
 const pruneVersions = async (tx: Tx, documentId: number) => {
   const stale = await tx.documentHistory.findMany({
-    where: { documentId },
+    where: { documentId, name: null },
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
     skip: MAX_VERSIONS,
     select: { id: true },

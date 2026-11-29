@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Historique
+
+Chaque modification garde une version du contenu précédent (regroupées par session de 10 minutes, 50 dernières conservées). La fenêtre Historique (`components/HistoryDialog.tsx`) compare par blocs (paragraphes, listes, tableaux) avec les mots modifiés surlignés. Les blocs retirés et ajoutés qui se ressemblent forment un seul bloc modifié (`utils/textDiff.ts`). Deux vues existent : « Ce que cette version a changé » et « Comparer avec la page actuelle ». Dans la seconde, un bloc disparu ou modifié peut être remis seul, à sa place, sur les pages texte. Une version entière peut aussi être restaurée, et l’état actuel devient alors lui-même une version. Les versions peuvent être nommées, et « Nommer l’état actuel » crée un point de repère ; les versions nommées ne sont jamais effacées (`DocumentHistory.name`, routes `/api/document-histories`). Listes et tableurs s’affichent comme du texte (tâches, cellules).
+
 ## Modèles et page du jour
 
 Une page texte vide ou une liste vide propose « Partir d’un modèle » : compte-rendu de réunion, journal, projet, plan de la semaine, liste de départ. Les modèles sont définis côté API (`api/src/utils/pageTemplates.ts`, `GET /api/documents/templates`, `POST /api/documents/:id/template` qui refuse une page non vide). L’assistant peut aussi créer une page depuis un modèle (`create_page` avec `template`). « Page du jour » (page Aujourd’hui et palette ⌘K) ouvre la page datée du jour sous la page racine « Journal », en créant les deux au besoin avec le modèle journal (`POST /api/documents/daily`).

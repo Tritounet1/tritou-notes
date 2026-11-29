@@ -43,7 +43,7 @@ export const DocumentPage = () => {
   const {
     document, setDocument, title, setTitle, text, setText, isPublic,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
-    saveDocument, debouncedSave, saveAppearance,
+    saveDocument, debouncedSave, saveAppearance, flushSave,
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
     setCollabActive, setSavedVersion,
   } = useDocumentPersistence(id);
@@ -64,7 +64,11 @@ export const DocumentPage = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [showAiChat, setShowAiChat] = useState(false);
 
-  const handleOpenHistory = () => setShowHistory(true);
+  const handleOpenHistory = () => {
+    // Pending edits are saved first: the versions and "now" are then what is stored.
+    flushSave();
+    setShowHistory(true);
+  };
 
   const handleTitleChange = (newTitle: string) => {
     setTitle(newTitle);
@@ -404,7 +408,19 @@ export const DocumentPage = () => {
         </aside>
       )}
 
-      {showHistory && id && <HistoryDialog documentId={id} onClose={() => setShowHistory(false)} />}
+      {showHistory && document && (
+        <HistoryDialog
+          documentId={document.id}
+          type={document.type}
+          current={{ title, text }}
+          canModify={canModify}
+          onClose={() => setShowHistory(false)}
+          onRestored={() => {
+            notifyDocumentsChanged();
+            reloadSavedVersion();
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -130,6 +130,8 @@ model DocumentHistory {
   documentId Int
   author     User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   authorId   Int?
+  /// A named version ("Avant la refonte") is kept: never pruned with the old ones.
+  name       String?
 
   @@index([documentId, created_at])
   @@index([authorId])

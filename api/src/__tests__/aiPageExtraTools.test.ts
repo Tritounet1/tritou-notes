@@ -34,8 +34,8 @@ describe("page extra tools", () => {
   });
 
   it("lists versions and restores one of the page", async () => {
-    db.documentHistory.findMany.mockResolvedValue([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), title: "Notes", text: "Ancien texte", author: { username: "admin" } }]);
-    expect((await run("list_versions", { id: 3 })).output).toEqual([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), author: "admin", title: "Notes", preview: "Ancien texte", length: 12 }]);
+    db.documentHistory.findMany.mockResolvedValue([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), title: "Notes", text: "Ancien texte", name: null, author: { username: "admin" } }]);
+    expect((await run("list_versions", { id: 3 })).output).toEqual([{ id: 11, name: null, created_at: new Date("2026-11-28T10:00:00Z"), author: "admin", title: "Notes", preview: "Ancien texte", length: 12 }]);
 
     db.documentHistory.findFirst.mockResolvedValueOnce({ id: 11, documentId: 3, title: "Notes", text: "Ancien texte", created_at: new Date("2026-11-28T10:00:00Z") });
     expect(await run("restore_version", { id: 3, versionId: 11 })).toMatchObject({ ok: true });

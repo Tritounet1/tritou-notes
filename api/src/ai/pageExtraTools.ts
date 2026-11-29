@@ -88,11 +88,12 @@ export const pageExtraTools: Record<string, Tool> = {
         where: { documentId: page.id },
         orderBy: [{ created_at: "desc" }, { id: "desc" }],
         take,
-        select: { id: true, created_at: true, title: true, text: true, author: { select: { username: true } } },
+        select: { id: true, created_at: true, title: true, text: true, name: true, author: { select: { username: true } } },
       });
       return {
         output: versions.map((version) => ({
           id: version.id,
+          name: version.name,
           created_at: version.created_at,
           author: version.author?.username ?? null,
           title: version.title,
