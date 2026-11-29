@@ -143,7 +143,7 @@ describe("scraping worker", () => {
     db.instanceScrape.findMany.mockResolvedValueOnce([instance]).mockResolvedValueOnce([]);
     db.instanceScrape.findFirst.mockResolvedValue({ ...instance, response: { title: "Old" } });
     await run({ schedulerId: 3 });
-    expect(db.scrapingScheduler.updateMany).toHaveBeenCalledWith({ where: { id: 3, status: { not: "DESACTIVATE" } }, data: { status: "RUNNING", last_run_at: expect.any(Date) } });
+    expect(db.scrapingScheduler.updateMany).toHaveBeenCalledWith({ where: { id: 3, status: { notIn: ["DESACTIVATE", "RUNNING"] } }, data: { status: "RUNNING", last_run_at: expect.any(Date) } });
     expect(db.instanceScrapeHistory.create).toHaveBeenCalledWith({ data: expect.objectContaining({ scrapingSchedulerId: 3 }) });
     // Conditional: a scheduler deactivated during the run is left deactivated.
     expect(db.scrapingScheduler.updateMany).toHaveBeenLastCalledWith({ where: { id: 3, status: "RUNNING" }, data: { status: "ACTIVATE", update_at: expect.any(Date), next_run_at: expect.any(Date) } });
@@ -155,6 +155,14 @@ describe("scraping worker", () => {
     await run({ schedulerId: 3 });
     expect(db.instanceScrape.findMany).not.toHaveBeenCalled();
     expect(db.scrapingScheduler.updateMany).toHaveBeenCalledOnce();
+  });
+  it("runs a deactivated scheduler on demand, leaving it deactivated and its next run as it was", async () => {
+    db.scrapingScheduler.updateMany.mockResolvedValue({ count: 1 });
+    db.scrapingScheduler.findUnique.mockResolvedValue({ status: "DESACTIVATE", cron_expression: "0 * * * *" });
+    db.instanceScrape.findMany.mockResolvedValueOnce([instance]).mockResolvedValueOnce([]);
+    await mocks.process!({ name: "scheduler-3-now", data: { schedulerId: 3, manual: true } as never });
+    expect(db.scrapingScheduler.updateMany).toHaveBeenCalledWith({ where: { id: 3, status: { not: "RUNNING" } }, data: { status: "RUNNING", last_run_at: expect.any(Date) } });
+    expect(db.scrapingScheduler.updateMany).toHaveBeenLastCalledWith({ where: { id: 3, status: "RUNNING" }, data: { status: "DESACTIVATE", update_at: expect.any(Date) } });
   });
   it("tries a failing URL again before recording a failure", async () => {
     db.instanceScrape.findMany.mockResolvedValue([instance]);

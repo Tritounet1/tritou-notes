@@ -228,12 +228,18 @@ const scrapeWithRetries = async (instanceId: number, schedulerId: number) => {
   }
 };
 
-const runScheduler = async (schedulerId: number) => {
-  console.log("Start scheduled scraping for scheduler: ", schedulerId);
+/**
+ * Runs every URL of a scheduler. `manual`: asked from the app or the assistant ("Lancer
+ * maintenant"): it also runs a deactivated scheduler, which stays deactivated afterwards, and
+ * leaves the next scheduled run as it is.
+ */
+const runScheduler = async (schedulerId: number, manual = false) => {
+  console.log(`Start ${manual ? "manual" : "scheduled"} scraping for scheduler: `, schedulerId);
+  const before = manual ? await prisma.scrapingScheduler.findUnique({ where: { id: schedulerId }, select: { status: true } }) : null;
   try {
-    // Deactivated meanwhile (its job fired anyway): nothing to run.
+    // Deactivated meanwhile (its job fired anyway): nothing to run. Never twice at once.
     const started = await prisma.scrapingScheduler.updateMany({
-      where: { id: schedulerId, status: { not: "DESACTIVATE" } },
+      where: { id: schedulerId, status: manual ? { not: "RUNNING" } : { notIn: ["DESACTIVATE", "RUNNING"] } },
       data: { status: "RUNNING", last_run_at: new Date() },
     });
     if (started.count === 0) return;
@@ -255,9 +261,9 @@ const runScheduler = async (schedulerId: number) => {
     await prisma.scrapingScheduler.updateMany({
       where: { id: schedulerId, status: "RUNNING" },
       data: {
-        status: failures > 0 ? "ERROR" : "ACTIVATE",
+        status: before?.status === "DESACTIVATE" ? "DESACTIVATE" : failures > 0 ? "ERROR" : "ACTIVATE",
         update_at: new Date(),
-        next_run_at: scheduler?.cron_expression ? nextCronRun(scheduler.cron_expression) : null,
+        ...(!manual && { next_run_at: scheduler?.cron_expression ? nextCronRun(scheduler.cron_expression) : null }),
       },
     });
     // URLs that just reached FAILURE_THRESHOLD failed runs in a row are reported once.
@@ -274,7 +280,7 @@ const runScheduler = async (schedulerId: number) => {
     console.log("Finish scheduled scraping for scheduler: ", schedulerId);
   } catch (error) {
     await prisma.scrapingScheduler
-      .updateMany({ where: { id: schedulerId, status: "RUNNING" }, data: { status: "ERROR", update_at: new Date() } })
+      .updateMany({ where: { id: schedulerId, status: "RUNNING" }, data: { status: before?.status === "DESACTIVATE" ? "DESACTIVATE" : "ERROR", update_at: new Date() } })
       .catch((recordError) => console.error(`Could not mark scheduler ${schedulerId} as failed:`, recordError));
     throw error;
   }
@@ -298,7 +304,7 @@ console.log("Start worker for scraping queue.");
 const worker = new Worker(
   "scrape",
   async (job) => {
-    if (job.data.schedulerId) return runScheduler(job.data.schedulerId);
+    if (job.data.schedulerId) return runScheduler(job.data.schedulerId, Boolean(job.data.manual));
     if (job.data.id) return scrapeInstance(job.data.id, null);
     console.log("Unknown job type: ", job.name, job.data);
   },

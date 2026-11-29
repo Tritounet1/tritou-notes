@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
-import { deleteScheduler, schedulerPreview, updateScheduler } from "../services/schedulerService";
+import { deleteScheduler, runSchedulerNow, schedulerPreview, updateScheduler } from "../services/schedulerService";
 import { cronRunsAround, recentRuns, RECENT_RUNS } from "../utils/schedulerRuns";
 
 export const createScrapingScheduler = async (
@@ -137,6 +137,15 @@ export const deleteScrapingScheduler = async (
     const id = parseInt(req.params.id, 10);
     const deletedScrapingScheduler = await deleteScheduler(id);
     res.json(deletedScrapingScheduler);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** "Lancer maintenant": runs every URL of the scheduler now (the worker takes it next). */
+export const runScrapingScheduler = async (req: Request<Record<string, string>>, res: Response, next: NextFunction) => {
+  try {
+    res.status(202).json(await runSchedulerNow(parseInt(req.params.id, 10)));
   } catch (error) {
     next(error);
   }

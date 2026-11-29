@@ -594,6 +594,17 @@ describe("scraping resources", () => {
     expect(ctx.status).toHaveBeenCalledWith(404);
     expect(db.scrapingScheduler.findUnique).not.toHaveBeenCalled();
   });
+  it("runs a scheduler now, unless it is running or has no URL", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, title: "Prix", status: "DESACTIVATE", _count: { InstanceScrapes: 2 } });
+    const ctx = await call(schedulers.runScrapingScheduler);
+    expect(mocks.add).toHaveBeenCalledWith("scheduler-12-now", { schedulerId: 12, manual: true });
+    expect(ctx.status).toHaveBeenCalledWith(202);
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, title: "Prix", status: "RUNNING", _count: { InstanceScrapes: 2 } });
+    expect((await call(schedulers.runScrapingScheduler)).next).toHaveBeenCalledWith(expect.objectContaining({ status: 409 }));
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, title: "Prix", status: "ACTIVATE", _count: { InstanceScrapes: 0 } });
+    expect((await call(schedulers.runScrapingScheduler)).next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+  });
   it("returns 404 for an unknown scheduler preview", async () => {
     db.scrapingScheduler.findUnique.mockResolvedValue(null);
     expect((await call(schedulers.getScrapingSchedulerPreview)).next).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));

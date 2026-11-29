@@ -277,6 +277,13 @@ describe("scheduler tools", () => {
     expect(await run("update_scheduler", { id: 1, display }, user({ accessScrapersPage: true }))).toMatchObject({ ok: false, summary: expect.stringContaining("modifyScraperStatus") });
   });
 
+  it("runs a scheduler now for a user who may launch scrapes", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 1, title: "Veille", status: "ACTIVATE", _count: { InstanceScrapes: 3 } });
+    expect(await run("run_scheduler", { id: 1 }, user({ accessScrapersPage: true }))).toMatchObject({ ok: false, summary: expect.stringContaining("useScraper") });
+    expect(await run("run_scheduler", { id: 1 }, user({ useScraper: true }))).toMatchObject({ ok: true, summary: "Planificateur lancé : « Veille » (3 URLs)" });
+    expect(queue.add).toHaveBeenCalledWith("scheduler-1-now", { schedulerId: 1, manual: true });
+  });
+
   it("adds a URL and warns when no active scraper covers it", async () => {
     db.scrapingScheduler.findUnique.mockResolvedValue(scheduler);
     db.instanceScrape.create.mockResolvedValue({ id: 40 });

@@ -3,7 +3,7 @@ import { prisma } from "../config/prismaClient";
 import type { Prisma } from "../generated/prisma/client";
 import { assertScrapableUrl } from "../scraping/networkGuard";
 import { createInstance } from "../services/instanceService";
-import { assertValidCron, deleteScheduler, updateScheduler } from "../services/schedulerService";
+import { assertValidCron, deleteScheduler, runSchedulerNow, updateScheduler } from "../services/schedulerService";
 import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
 import { ALERT_OPERATORS, describeAlert, parseAlert } from "../services/alertService";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type Tool, type ToolContext } from "./toolKit";
@@ -310,6 +310,23 @@ export const scrapingTools: Record<string, Tool> = {
       };
       const updated = await updateScheduler(scheduler.id, ctx.userId, changes);
       return { output: { ok: true, status: updated.status, cron_expression: updated.cron_expression }, summary: `Planificateur modifié : ${label(updated.title)}${changedFields(changes)}` };
+    },
+  },
+
+  run_scheduler: {
+    definition: {
+      name: "run_scheduler",
+      description:
+        "Lance tout de suite un planificateur (toutes ses URL), en dehors de son cron, même s’il est désactivé (il le reste). " +
+        "Le worker s’en charge aussitôt : read_scheduler montre ensuite les résultats (statut RUNNING pendant l’exécution).",
+      parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+    },
+    run: async ({ id }, ctx) => {
+      requirePermission(ctx, "useScraper");
+      const run = await runSchedulerNow(positiveInt(id, "planificateur")).catch((error: Error) => {
+        throw new ToolError(error.message);
+      });
+      return { output: { ok: true, queued: true, urls: run.urls }, summary: `Planificateur lancé : ${label(run.title)} (${count(run.urls, "URL")})` };
     },
   },
 

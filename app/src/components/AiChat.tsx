@@ -88,6 +88,7 @@ const TOOL_LABELS: Record<string, string> = {
   list_instances: "Lecture des instances",
   read_instance: "Lecture de l’instance",
   run_scrape: "Lancement du scrape",
+  run_scheduler: "Lancement du planificateur",
   wait_for_instance: "Scrape en cours",
   delete_instance: "Suppression de l’instance",
   list_folders: "Lecture des dossiers",

@@ -43,7 +43,7 @@ const protectedRoutes: ProtectedRoute[] = [
   ...[["POST", "/", "createDocument"], ["PATCH", "/12", "modifyDocument"], ["DELETE", "/12", "deleteDocument"]].map(([method, url, permission]) => ({ area: "folders", router: folders, method, url, permission })),
   ...[["GET", "/", "accessScrapersPage"], ["GET", "/12", "accessScrapersPage"], ["POST", "/", "modifyScraper"], ["PUT", "/12", "modifyScraper"], ["DELETE", "/12", "deleteScraper"]].map(([method, url, permission]) => ({ area: "scrapers", router: scrapers, method, url, permission })),
   ...[["GET", "/", "accessInstancesScrapersPage"], ["GET", "/12", "accessInstancesScrapersPage"], ["POST", "/", "useScraper"], ["DELETE", "/12", "useScraper"]].map(([method, url, permission]) => ({ area: "instances", router: instances, method, url, permission })),
-  ...[["GET", "/", "accessScrapersPage"], ["GET", "/12", "accessScrapersPage"], ["GET", "/12/preview", "accessScrapersPage"], ["POST", "/", "modifyScraperStatus"], ["PUT", "/12", "modifyScraperStatus"], ["DELETE", "/12", "modifyScraperStatus"]].map(([method, url, permission]) => ({ area: "schedulers", router: schedulers, method, url, permission })),
+  ...[["GET", "/", "accessScrapersPage"], ["GET", "/12", "accessScrapersPage"], ["GET", "/12/preview", "accessScrapersPage"], ["POST", "/", "modifyScraperStatus"], ["PUT", "/12", "modifyScraperStatus"], ["DELETE", "/12", "modifyScraperStatus"], ["POST", "/12/run", "useScraper"]].map(([method, url, permission]) => ({ area: "schedulers", router: schedulers, method, url, permission })),
   ...[["GET", "/status"], ["GET", "/conversations"], ["POST", "/conversations"], ["GET", "/conversations/12"], ["PATCH", "/conversations/12"], ["DELETE", "/conversations/12"]]
     .map(([method, url]) => ({ area: "AI", router: ai, method, url, permission: "useAiChatBot" })),
   { area: "link preview", router: preview, method: "GET", url: "/", permission: "modifyDocument" },
@@ -70,7 +70,7 @@ describe("route permission matrix", () => {
   });
   it.each(protectedRoutes)("permits $area $method $url with $permission", async route => {
     db.userPermissions.findUnique.mockResolvedValue({ [route.permission]: true });
-    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, InstanceScrapes: [] });
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, InstanceScrapes: [], _count: { InstanceScrapes: 1 } });
     const ctx = await dispatch(route.router, route.method, route.url, { user: regular, query: { url: "https://example.com" }, body: { title: "Note", name: "Scraper", url: "https://example.com" } });
     expect(ctx.status).not.toHaveBeenCalledWith(403);
     expect(ctx.json).toHaveBeenCalledOnce();

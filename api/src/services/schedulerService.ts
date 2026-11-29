@@ -117,6 +117,19 @@ export const updateScheduler = async (id: number, userId: number, changes: Sched
   return scheduler;
 };
 
+/**
+ * Runs a scheduler now, outside its cron (also a deactivated one, which stays deactivated).
+ * Refused while it is already running or when it follows no URL.
+ */
+export const runSchedulerNow = async (id: number) => {
+  const scheduler = await prisma.scrapingScheduler.findUnique({ where: { id }, select: { id: true, title: true, status: true, _count: { select: { InstanceScrapes: true } } } });
+  if (!scheduler) throw notFound("Le planificateur n'existe pas");
+  if (scheduler.status === "RUNNING") throw httpError("Ce planificateur est déjà en cours d’exécution.", 409);
+  if (!scheduler._count?.InstanceScrapes) throw httpError("Ce planificateur ne suit aucune URL.");
+  await scrapeQueue.add(`scheduler-${id}-now`, { schedulerId: id, manual: true });
+  return { id: scheduler.id, title: scheduler.title, urls: scheduler._count.InstanceScrapes };
+};
+
 /** URLs shown in a page block at most (the block renders every item of every URL). */
 const MAX_PREVIEW_URLS = 100;
 

@@ -84,3 +84,7 @@ Pendant l’exécution d’un planificateur, une URL qui échoue est retentée d
 ## Tâches planifiées de l’assistant
 
 Un `AiSchedule` (titre, consigne, cron) est programmé dans la file `app` (`ai-schedule-{id}`, fuseau `SCHEDULER_TIMEZONE`) et reprogrammé au démarrage de l’API. À chaque échéance, ou avec « Lancer maintenant », l’API exécute la consigne avec les outils de l’assistant, au nom de son utilisateur et avec ses permissions actuelles, dans la conversation dédiée de la tâche (créée à la première exécution). Elle notifie ensuite l’utilisateur avec le début de la réponse, par e-mail aussi si demandé. Si l’utilisateur n’a plus accès à l’assistant, l’échec est noté et notifié. Gestion : `/api/ai/schedules`, la page Assistant, ou les outils `create_ai_schedule`, `list_ai_schedules` et `delete_ai_schedule`.
+
+## Lancer un planificateur maintenant
+
+`POST /api/scraping-schedulers/:id/run` (permission `useScraper`, aussi l’outil `run_scheduler` de l’assistant) ajoute une exécution immédiate de toutes les URL du planificateur à la file `scrape`. Elle est refusée si le planificateur est déjà en cours ou ne suit aucune URL. Une exécution manuelle tourne aussi pour un planificateur désactivé, qui le reste, et ne change pas sa prochaine exécution planifiée. Les pages Planificateurs et planificateur suivent l’exécution jusqu’à la fin (rafraîchissement toutes les 3 s).

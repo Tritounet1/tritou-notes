@@ -210,6 +210,26 @@ export const ScrapingSchedulersPage = () => {
     }
   };
 
+  /** Runs a scheduler now; the list refreshes until it is done. */
+  const runNow = async (scheduler: ScrapingScheduler) => {
+    const response = await apiFetch(`/api/scraping-schedulers/${scheduler.id}/run`, { method: "POST" });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setToggleError(`${scheduler.title || "Planificateur"} : ${data.message || "lancement impossible."}`);
+      return;
+    }
+    setToggleError("");
+    setSchedulers((list) => list.map((s) => (s.id === scheduler.id ? { ...s, status: "RUNNING" } : s)));
+  };
+
+  // A running scheduler is followed until it ends.
+  const anyRunning = schedulers.some((s) => s.status === "RUNNING");
+  useEffect(() => {
+    if (!anyRunning) return;
+    const timer = window.setInterval(() => void fetchSchedulers(), 3000);
+    return () => window.clearInterval(timer);
+  }, [anyRunning]);
+
   // Same endpoint as the detail page's switch; RUNNING counts as "on".
   const toggleStatus = async (scheduler: ScrapingScheduler) => {
     const status = scheduler.status === "DESACTIVATE" ? "ACTIVATE" : "DESACTIVATE";
@@ -312,6 +332,22 @@ export const ScrapingSchedulersPage = () => {
                     Suivante : <span className="font-mono text-ink">{formatRun(scheduler.next_run_at)}</span>
                   </span>
                 </div>
+                {hasPermission("useScraper") && (
+                  <button
+                    type="button"
+                    onClick={() => runNow(scheduler)}
+                    disabled={scheduler.status === "RUNNING"}
+                    aria-label={`Lancer ${scheduler.title} maintenant`}
+                    title={scheduler.status === "RUNNING" ? "En cours d’exécution" : "Lancer maintenant"}
+                    className="icon-btn relative z-10 h-9 w-9 flex-none disabled:cursor-default disabled:opacity-50"
+                  >
+                    {scheduler.status === "RUNNING" ? (
+                      <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo border-t-transparent" />
+                    ) : (
+                      <Icon d="M7 4v16l13-8z" className="h-4 w-4" />
+                    )}
+                  </button>
+                )}
                 {hasPermission("modifyScraperStatus") ? (
                   <button
                     type="button"

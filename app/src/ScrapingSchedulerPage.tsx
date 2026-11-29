@@ -4,6 +4,7 @@ import { apiFetch } from "./api";
 import { SchedulerAlerts } from "./components/SchedulerAlerts";
 import { SchedulerDisplayEditor } from "./components/SchedulerDisplayEditor";
 import { useDebounce } from "./hooks/useDebounce";
+import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
 
 interface InstanceScrape {
@@ -181,6 +182,27 @@ export const ScrapingSchedulerPage = () => {
     });
   };
 
+  const { hasPermission } = useAuth();
+  const [runMessage, setRunMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  /** "Lancer maintenant": every URL is scraped now; the page follows the run until it ends. */
+  const handleRunNow = async () => {
+    setRunMessage(null);
+    const response = await apiFetch(`/api/scraping-schedulers/${id}/run`, { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return setRunMessage({ ok: false, text: data.message ?? "Lancement impossible." });
+    setRunMessage({ ok: true, text: `Exécution lancée sur ${data.urls} URL : les résultats arrivent ci-dessous.` });
+    setStatus("RUNNING");
+  };
+
+  // While a run is in progress, the statuses and results are refreshed every 3 s.
+  useEffect(() => {
+    if (status !== "RUNNING") return;
+    const timer = window.setInterval(() => void refreshScheduler(), 3000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+
   const handleDelete = async () => {
     if (!(await confirm({ title: "Supprimer ce planificateur ?", message: "Ses URLs ne seront plus scrapées automatiquement ; les instances existantes sont conservées. Cette action est définitive." }))) return;
 
@@ -202,6 +224,7 @@ export const ScrapingSchedulerPage = () => {
       if (response.ok) {
         const data = await response.json();
         setScheduler(data);
+        setStatus(data.status || "DESACTIVATE");
       }
     } catch (err) {
       console.error(err);
@@ -313,6 +336,7 @@ export const ScrapingSchedulerPage = () => {
               {saving ? "Sauvegarde…" : description}
             </p>
             {saveError && <p role="alert" className="text-sm text-danger-ink">{saveError}</p>}
+            {runMessage && <p role={runMessage.ok ? "status" : "alert"} className={`text-sm ${runMessage.ok ? "text-neon-ink" : "text-danger-ink"}`}>{runMessage.text}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -328,6 +352,12 @@ export const ScrapingSchedulerPage = () => {
               </span>
               {isOn ? "Activé" : "Désactivé"}
             </button>
+            {hasPermission("useScraper") && (
+              <button type="button" onClick={handleRunNow} disabled={status === "RUNNING"} className="btn-secondary">
+                <Icon d="M7 4v16l13-8z" />
+                {status === "RUNNING" ? "En cours…" : "Lancer maintenant"}
+              </button>
+            )}
             <button type="button" onClick={handleDelete} className="btn-danger">
               <Icon d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
               Supprimer
