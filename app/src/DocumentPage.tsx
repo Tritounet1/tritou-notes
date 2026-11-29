@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { HistoryDialog } from "./components/HistoryDialog";
@@ -14,6 +14,9 @@ import { docTypeStyles } from "./utils/docTypes";
 import { coverStyle } from "./utils/covers";
 import { CoverPicker, IconPicker } from "./components/PageAppearance";
 import { ExportMenu } from "./components/ExportMenu";
+import { CollabPresence } from "./components/CollabPresence";
+import { userColor } from "./editor/collab";
+import { useCollab } from "./hooks/useCollab";
 import { TextDocumentEditor } from "./editor/lazyEditor";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 
@@ -34,13 +37,26 @@ export const DocumentPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [confirm, confirmDialog] = useConfirm();
-  const { isAuthenticated, hasPermission } = useAuth();
+  const { isAuthenticated, hasPermission, user } = useAuth();
   const {
     document, setDocument, title, setTitle, text, setText, isPublic,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
     saveDocument, debouncedSave, saveAppearance,
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
+    setCollabActive, setSavedVersion,
   } = useDocumentPersistence(id);
+  // Real-time editing of text pages, for those who can edit them.
+  const collabId = document?.type === "TEXT" && isAuthenticated && hasPermission("modifyDocument") && !conflict ? document.id : null;
+  const collab = useCollab(collabId, loadedVersion, {
+    user: { name: user?.username ?? "Quelqu’un", color: userColor(user?.id ?? 0) },
+    onSaved: setSavedVersion,
+    onSaveFailed: () => setActionError({ message: "L’enregistrement de la page a échoué. Vos modifications sont gardées dans la session en direct.", retrySave: false }),
+    onReload: reloadSavedVersion,
+  });
+  const collabLive = collab.mode === "seed" || collab.mode === "ready";
+  useEffect(() => {
+    setCollabActive(collabLive);
+  }, [collabLive, setCollabActive]);
   const editorRef = useRef<TextDocumentEditorHandle>(null);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -53,9 +69,14 @@ export const DocumentPage = () => {
     debouncedSave(newTitle, text, isPublic);
   };
 
-  const handleTextChange = (newText: string) => {
+  const handleTextChange = (newText: string, remote = false) => {
     setText(newText);
-    debouncedSave(title, newText, isPublic);
+    if (collabLive && collab.connection) {
+      // Saved by the room (only our own edits are sent).
+      if (!remote) collab.connection.save(newText);
+      return;
+    }
+    if (!remote) debouncedSave(title, newText, isPublic);
   };
 
   /** Creates a sub-page of this one (the editor inserts its block and opens it). */
@@ -153,8 +174,11 @@ export const DocumentPage = () => {
               <span className="truncate font-medium text-ink">{title || "Sans titre"}</span>
             </nav>
             <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+              {collabLive && <CollabPresence peers={collab.peers} status={collab.status} />}
               <span role="status" className="flex items-center gap-1.5 px-2 text-muted">
-                {saving ? (
+                {collabLive && collab.status === "offline" ? (
+                  <><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-coral" />Hors ligne · reconnexion…</>
+                ) : saving ? (
                   <><span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo" />Enregistrement…</>
                 ) : (
                   <><svg aria-hidden="true" className="h-3.5 w-3.5 text-neon-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>Enregistré</>
@@ -286,11 +310,13 @@ export const DocumentPage = () => {
           {document.type === "TEXT" && (
             <div className="pb-20">
               <TextDocumentEditor
-                key={`${document.id}-${loadedVersion}`}
+                key={`${document.id}-${loadedVersion}-${collab.mode === "seed" ? "ready" : collab.mode}`}
                 ref={editorRef}
                 documentId={document.id}
                 markdown={text}
-                editable={canModify}
+                // While the room is joined, the page is shown read-only (a few ms).
+                editable={canModify && collab.mode !== "pending"}
+                collab={collabLive && collab.connection ? { connection: collab.connection, user: { name: user?.username ?? "Quelqu’un", color: userColor(user?.id ?? 0) }, seed: collab.mode === "seed" } : undefined}
                 canUseAi={canUseAi}
                 subPages={subPages}
                 onChange={handleTextChange}

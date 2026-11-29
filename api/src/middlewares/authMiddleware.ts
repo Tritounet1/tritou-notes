@@ -3,7 +3,7 @@ import { prisma } from "../config/prismaClient";
 import { decodeToken } from "../utils/jwtUtils";
 
 /** The user a session token belongs to, or null for a missing / invalid / stale token. */
-const userFromToken = async (token: string) => {
+export const userFromToken = async (token: string) => {
   const payload = decodeToken(token);
   if (!payload || typeof payload === "string" || typeof payload.id !== "string" || !/^\d+$/.test(payload.id)) return null;
   const user = await prisma.user.findUnique({ where: { id: parseInt(payload.id) } });

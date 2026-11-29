@@ -1,3 +1,4 @@
+import { documentEvents } from "./documentEvents";
 import { prisma } from "../config/prismaClient";
 import type { Prisma } from "../generated/prisma/client";
 import { InvalidParentError, resolveParent } from "./documentTree";
@@ -94,7 +95,7 @@ export const reviseDocument = async (id: number, authorId: number, changes: Docu
 
   try {
     // The version and the update are written together: a refused update leaves no version behind.
-    return await prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const contentChanged =
         (changes.title !== undefined && changes.title !== previous_document.title) ||
         (changes.text !== undefined && changes.text !== previous_document.text) ||
@@ -139,6 +140,8 @@ export const reviseDocument = async (id: number, authorId: number, changes: Docu
         },
       });
     });
+    documentEvents.emit("revised", { id, text: updated.text, last_update: updated.last_update });
+    return updated;
   } catch (error) {
     if (expectedLastUpdate && (error as { code?: string }).code === "P2025") throw new DocumentConflictError();
     throw error;

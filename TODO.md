@@ -8,6 +8,12 @@ Limites connues et pistes d'amélioration, à reprendre plus tard.
   `SchedulerDisplayRenderer` affiche les images avec leur URL d'origine (`referrerPolicy="no-referrer"`, chargement différé) : le navigateur du lecteur contacte ces sites, et une image protégée contre le hotlinking reste vide.
   Piste : un proxy d'images dans l'API (mise en cache, taille et type limités, mêmes règles réseau que `api/src/scraping/networkGuard.ts`), ou une copie des images par le worker au moment du scrape.
 
+## Édition en temps réel
+
+- [ ] **Une seule instance de l'API.** Les salles d'édition en direct (`api/src/collab/collabServer.ts`) vivent dans le processus : avec plusieurs instances, deux personnes sur la même page peuvent tomber sur des salles différentes. Il faudrait alors un relais Redis (y-redis) ou des sessions « collantes ».
+- [ ] **Proxy inverse.** Le proxy devant l'API doit laisser passer les WebSocket (`Upgrade` sur `/api/collab/`). Sinon l'éditeur repasse au mode classique après 4 s : il reste utilisable, mais sans le direct.
+- [ ] **Hors ligne prolongé.** Les modifications faites pendant une coupure sont fusionnées au retour. Mais si la page a été modifiée ailleurs entre-temps (assistant, autre onglet sans le direct), la salle redémarre depuis la version enregistrée.
+
 ## Technique et qualité
 
 - [ ] **Tests de bout en bout dans la CI** (Playwright) : éditeur de texte, listes de tâches, assistant, blocs planificateur. Les vérifications d'interface sont aujourd'hui faites à la main.

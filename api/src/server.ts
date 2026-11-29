@@ -4,6 +4,7 @@ dotenv.config();
 import app from "./app";
 import config from "./config/config";
 import { assertConfig } from "./config/validateConfig";
+import { attachCollab } from "./collab/collabServer";
 import { startAppWorker } from "./jobs/appWorker";
 import { resyncAiSchedules } from "./services/aiScheduleService";
 import { scheduleTodoReminders } from "./services/todoService";
@@ -30,6 +31,8 @@ startAppWorker();
 resyncAiSchedules().catch((error) => console.error("Could not resync the scheduled assistant runs:", error));
 scheduleTodoReminders().catch((error) => console.error("Could not schedule the to-do reminders:", error));
 
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`Server running on port ${config.port}`);
 });
+// Real-time editing of text pages (WebSocket /api/collab/:id).
+attachCollab(server);

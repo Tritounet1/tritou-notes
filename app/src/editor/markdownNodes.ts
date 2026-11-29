@@ -216,9 +216,10 @@ export const Toggle = Node.create({
 });
 
 /** Everything a text page can contain, with its Markdown mapping. */
-export const markdownExtensions = () => [
-  // No underline: Markdown has none (it would be stored as <u> HTML).
-  StarterKit.configure({ codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, defaultProtocol: "https" } }),
+export const markdownExtensions = ({ collaborative = false } = {}) => [
+  // No underline: Markdown has none (it would be stored as <u> HTML). With real-time editing,
+  // undo / redo come from the Collaboration extension (only one's own changes are undone).
+  StarterKit.configure({ codeBlock: false, underline: false, link: { openOnClick: false, autolink: true, defaultProtocol: "https" }, ...(collaborative && { undoRedo: false }) }),
   TaskList,
   TaskItem.configure({ nested: true }),
   TableKit.configure({ table: { resizable: false } }),

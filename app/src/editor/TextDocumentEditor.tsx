@@ -1,4 +1,7 @@
+import Collaboration from "@tiptap/extension-collaboration";
+import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { Placeholder } from "@tiptap/extensions";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { Selection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -11,6 +14,7 @@ import { serializeDocumentImage, type DocumentImageBlock } from "../utils/docume
 import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown";
 import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
+import type { CollabConnection } from "./collab";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
 import { Callout, CodeFence, EmbedBlock, markdownExtensions, Toggle } from "./markdownNodes";
 import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
@@ -33,7 +37,15 @@ interface TextDocumentEditorProps {
   editable: boolean;
   canUseAi: boolean;
   subPages: SubPage[];
-  onChange: (markdown: string) => void;
+  /** `remote`: the change came from someone else (real-time editing), it is not to be saved here. */
+  onChange: (markdown: string, remote?: boolean) => void;
+  /** Real-time editing: the room's document replaces `markdown`, which only fills an empty room. */
+  collab?: {
+    connection: CollabConnection;
+    user: { name: string; color: string };
+    /** This client fills the room (it was empty) with `markdown`. */
+    seed: boolean;
+  };
   /** Creates a sub-page and returns its id (null on failure, reported by the page). */
   onCreateSubPage: () => Promise<number | null>;
   onOpenPage: (id: number) => void;
@@ -122,12 +134,16 @@ const FormatBar = ({ editor }: { editor: Editor }) => {
 };
 
 export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocumentEditorProps>(
-  ({ documentId, markdown, editable, canUseAi, subPages, onChange, onCreateSubPage, onOpenPage }, ref) => {
+  ({ documentId, markdown, editable, canUseAi, subPages, onChange, collab, onCreateSubPage, onOpenPage }, ref) => {
     const [dialog, setDialog] = useState<{ action: SlashAction | "files"; position: number; files?: File[] } | null>(null);
     const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
     const polls = useRef(new Set<ReturnType<typeof setInterval>>());
     /** The Markdown last reported (or loaded), to tell real edits from normalisation. */
     const saved = useRef<string | null>(null);
+    /** True while the room is filled from the page's Markdown (not an edit). */
+    const seeding = useRef(false);
+    /** The page's Markdown when the editor was created (what fills an empty room). */
+    const seedMarkdown = useRef(markdown);
 
     // Handlers read by the extensions at each use (they are created once with the editor).
     const live = useRef({ canUseAi, onChange, onCreateSubPage, onOpenPage, open: (action: SlashAction, position: number) => setDialog({ action, position }) });
@@ -135,10 +151,15 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
     const editor = useEditor({
       editable,
       immediatelyRender: true,
-      content: markdown,
-      contentType: "markdown",
+      ...(collab ? {} : { content: markdown, contentType: "markdown" as const }),
       extensions: [
-        ...markdownExtensions().map((extension) =>
+        ...(collab
+          ? [
+              Collaboration.configure({ document: collab.connection.doc }),
+              CollaborationCaret.configure({ provider: { awareness: collab.connection.awareness }, user: collab.user }),
+            ]
+          : []),
+        ...markdownExtensions({ collaborative: Boolean(collab) }).map((extension) =>
           extension === EmbedBlock
             ? EmbedBlock.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedBlockView) })
             : extension === CodeFence
@@ -169,10 +190,30 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
       editorProps: { attributes: { class: "doc-editor", "aria-label": "Contenu du document" } },
       onCreate: ({ editor: current }) => {
         saved.current ??= current.getMarkdown().trimEnd();
+        if (collab?.seed) {
+          // An empty room: this client fills it from the page (once the sync plugin is bound).
+          setTimeout(() => {
+            seeding.current = true;
+            current.commands.setContent(seedMarkdown.current, { contentType: "markdown" });
+            seeding.current = false;
+            saved.current = current.getMarkdown().trimEnd();
+            collab.connection.seeded();
+          });
+        }
       },
       // Only real edits are reported: opening a page (normalisation, the empty line kept at the
       // end) must not save it, and read-only pages never do.
-      onUpdate: ({ editor: current }) => {
+      onUpdate: ({ editor: current, transaction }) => {
+        if (collab) {
+          // Real-time: others' changes keep the page's text current; ours are sent to be saved.
+          const next = current.getMarkdown();
+          const remote = Boolean(transaction.getMeta(ySyncPluginKey)?.isChangeOrigin);
+          // The room's first render (before onCreate) is not a change.
+          if (seeding.current || saved.current === null || next.trimEnd() === saved.current) return;
+          saved.current = next.trimEnd();
+          live.current.onChange(next, remote || !current.isEditable);
+          return;
+        }
         if (!current.isEditable) return;
         const next = current.getMarkdown();
         // Changes made while the editor is created (before onCreate) come from normalisation.

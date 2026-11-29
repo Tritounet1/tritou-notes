@@ -84,6 +84,8 @@ export const useDocumentPersistence = (id: string | undefined) => {
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   // While in conflict, autosaves stop and the user chooses which version to keep.
   const conflictRef = useRef(false);
+  // Real-time editing: the text is saved by the room, page saves only carry the title / visibility.
+  const collabRef = useRef(false);
   const [conflict, setConflict] = useState(false);
   // Failed actions (save, sub-page, deletion) show a banner; the editor stays mounted with the text.
   const [actionError, setActionError] = useState<{ message: string; retrySave: boolean } | null>(null);
@@ -98,9 +100,9 @@ export const useDocumentPersistence = (id: string | undefined) => {
             method: "PUT",
             body: JSON.stringify({
               title: newTitle,
-              text: newText,
+              ...(!collabRef.current && { text: newText }),
               is_public: newIsPublic,
-              ...(!overwrite && versionRef.current && { expectedLastUpdate: versionRef.current }),
+              ...(!overwrite && !collabRef.current && versionRef.current && { expectedLastUpdate: versionRef.current }),
             }),
           });
           if (response.status === 409) {
@@ -193,7 +195,17 @@ export const useDocumentPersistence = (id: string | undefined) => {
     void saveDocument(title, text, isPublic, true);
   };
 
+  /** Real-time editing on / off, and the page version saved by the room. */
+  const setCollabActive = useCallback((active: boolean) => {
+    collabRef.current = active;
+  }, []);
+  const setSavedVersion = useCallback((lastUpdate: string) => {
+    versionRef.current = lastUpdate;
+    setDocument((previous) => (previous ? { ...previous, last_update: lastUpdate } : previous));
+  }, []);
+
   return {
+    setCollabActive, setSavedVersion,
     document, setDocument, title, setTitle, text, setText, isPublic, setIsPublic, latestRef,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
     saveDocument, debouncedSave, flushSave, cancelSave, saveAppearance,

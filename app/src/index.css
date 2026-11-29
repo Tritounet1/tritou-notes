@@ -547,3 +547,30 @@ body.col-resizing {
   border-color: #3a3833;
   background-color: #3a3833;
 }
+
+/* Other people's cursors and names (real-time editing). */
+.collaboration-carets__caret {
+  position: relative;
+  margin-right: -1px;
+  margin-left: -1px;
+  border-right: 1px solid;
+  border-left: 1px solid;
+  word-break: normal;
+  pointer-events: none;
+}
+.collaboration-carets__label {
+  position: absolute;
+  top: -1.45em;
+  left: -1px;
+  padding: 0.1rem 0.35rem;
+  border-radius: 5px 5px 5px 0;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  user-select: none;
+}
+.collaboration-carets__selection {
+  opacity: 0.25;
+}

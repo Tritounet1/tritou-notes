@@ -8,6 +8,7 @@ vi.mock("../app", () => ({ default: { listen: mocks.listen } }));
 vi.mock("../services/schedulerService", () => ({ migrateLegacySchedulerJobs: mocks.migrate }));
 vi.mock("../services/documentService", () => ({ purgeExpiredTrash: async () => 0 }));
 vi.mock("../jobs/appWorker", () => ({ startAppWorker: () => undefined }));
+vi.mock("../collab/collabServer", () => ({ attachCollab: () => undefined }));
 vi.mock("../services/aiScheduleService", () => ({ resyncAiSchedules: async () => 0 }));
 vi.mock("../services/todoService", () => ({ scheduleTodoReminders: async () => undefined }));
 vi.mock("dotenv", () => ({ default: { config: mocks.dotenv } }));
