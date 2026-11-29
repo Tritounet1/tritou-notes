@@ -1,6 +1,6 @@
 import { prisma } from "../config/prismaClient";
 import type { AiRole, Prisma } from "../generated/prisma/client";
-import { chatCompletion, completeText, type AiConfig, type ChatMessage, type ContentPart } from "./openrouter";
+import { chatCompletion, completeText, type AiConfig, type Usage, type ChatMessage, type ContentPart } from "./openrouter";
 import { runTool, toolDefinitions, type ToolContext } from "./tools";
 
 /** Model calls per user message; each call may run several tools. */
@@ -196,6 +196,13 @@ export const runTurn = async ({
     userMessage,
   ];
 
+  const usage = { tokensIn: 0, tokensOut: 0, cost: 0 };
+  const addUsage = (call: Usage) => {
+    usage.tokensIn += call.tokensIn;
+    usage.tokensOut += call.tokensOut;
+    usage.cost += call.cost;
+  };
+
   const save = (message: ChatMessage, summary: string | null = null) =>
     prisma.aiMessage.create({
       data: { conversationId, role: message.role as AiRole, data: message as unknown as Prisma.InputJsonValue, summary },
@@ -204,10 +211,10 @@ export const runTurn = async ({
   await save(withoutAttachments(userMessage), attachmentNames.length ? attachmentNames.join("\n") : null);
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const reply = await chatCompletion(config, messages, toolDefinitions, { onText: (text) => emit({ type: "text", text }), signal });
+    const reply = await chatCompletion(config, messages, toolDefinitions, { onText: (text) => emit({ type: "text", text }), onUsage: addUsage, signal });
     messages.push(reply);
     await save(reply);
-    if (!reply.tool_calls?.length) return;
+    if (!reply.tool_calls?.length) return usage;
     for (const call of reply.tool_calls) {
       emit({ type: "tool", name: call.function.name });
       const result = await runTool(call.function.name, call.function.arguments, ctx);
@@ -218,6 +225,7 @@ export const runTurn = async ({
     }
   }
   await save({ role: "assistant", content: "J’ai atteint la limite d’actions pour ce message. Dis « continue » pour que je poursuive." });
+  return usage;
 };
 
 /** A short title (a few words) for a conversation, from its first message. */

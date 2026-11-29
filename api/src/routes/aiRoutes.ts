@@ -6,6 +6,7 @@ import {
   getAiStatus,
   getConversation,
   getModels,
+  getTextModels,
   listConversations,
   renameConversation,
   sendMessage,
@@ -26,6 +27,7 @@ router.use(/^(?!\/conversations\/[^/]+\/messages$)/, smallBody);
 
 router.get("/status", canChat, getAiStatus);
 router.get("/models", adminMiddleware(), getModels);
+router.get("/text-models", canChat, getTextModels);
 router.get("/conversations", canChat, listConversations);
 router.post("/conversations", canChat, createConversation);
 router.get("/conversations/:id", canChat, getConversation);

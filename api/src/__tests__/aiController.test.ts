@@ -172,6 +172,16 @@ describe("conversations", () => {
     expect(db.conversation.update).not.toHaveBeenCalled();
   });
 
+  it("chooses the conversation's model, or goes back to the workspace's", async () => {
+    db.conversation.findFirst.mockResolvedValue({ id: 12, title: "T", document: null });
+    await call(ai.renameConversation, { model: "anthropic/claude-opus-5.5" });
+    expect(db.conversation.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: { model: "anthropic/claude-opus-5.5" } });
+    await call(ai.renameConversation, { model: null });
+    expect(db.conversation.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: { model: null } });
+    const { next } = await call(ai.renameConversation, { model: "bad model; drop" });
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, message: "Modèle invalide" }));
+  });
+
   it("deletes the user's conversation", async () => {
     db.conversation.findFirst.mockResolvedValue({ id: 12, title: "T", document: null });
     const { json } = await call(ai.deleteConversation);
@@ -281,6 +291,18 @@ describe("sendMessage", () => {
     db.aiMessage.findMany.mockResolvedValue([]);
     await send({ text: "Bonjour" }, res);
     expect(events().slice(-1)[0]).not.toHaveProperty("title");
+  });
+
+  it("answers with the conversation's model and adds the turn's usage to the conversation", async () => {
+    const { res, events } = streamingResponse();
+    db.conversation.findFirst.mockResolvedValue({ ...conversation, title: "Déjà nommée", model: "x/fast" });
+    mocks.runTurn.mockResolvedValue({ tokensIn: 100, tokensOut: 20, cost: 0.01 });
+    db.conversation.update.mockResolvedValue({ id: 12, tokens_in: 1100, tokens_out: 220, cost: 0.11 });
+    db.aiMessage.findMany.mockResolvedValue([]);
+    await send({ text: "Salut" }, res);
+    expect(mocks.runTurn.mock.calls[0][0].config.textModel).toBe("x/fast");
+    expect(db.conversation.update).toHaveBeenCalledWith({ where: { id: 12 }, data: { updated_at: expect.any(Date), tokens_in: { increment: 100 }, tokens_out: { increment: 20 }, cost: { increment: 0.01 } } });
+    expect(events().slice(-1)[0]).toMatchObject({ type: "done", usage: { tokensIn: 1100, tokensOut: 220, cost: 0.11 } });
   });
 
   it("keeps an existing title", async () => {

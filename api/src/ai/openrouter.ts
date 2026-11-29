@@ -69,6 +69,13 @@ export type ChatMessage =
   | AssistantMessage
   | { role: "tool"; tool_call_id: string; content: string };
 
+/** Tokens and cost (USD) of one model call. */
+export interface Usage {
+  tokensIn: number;
+  tokensOut: number;
+  cost: number;
+}
+
 export interface ToolDefinition {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
@@ -118,7 +125,7 @@ export const chatCompletion = async (
   config: AiConfig,
   messages: ChatMessage[],
   tools: ToolDefinition[],
-  { onText, signal }: { onText?: (text: string) => void; signal?: AbortSignal } = {},
+  { onText, onUsage, signal }: { onText?: (text: string) => void; onUsage?: (usage: Usage) => void; signal?: AbortSignal } = {},
 ): Promise<AssistantMessage> => {
   if (!config.textModel) throw aiError("Aucun modèle texte choisi : sélectionnez-en un dans Paramètres › Intelligence artificielle.", 400);
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -126,7 +133,8 @@ export const chatCompletion = async (
     method: "POST",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", "X-Title": "Tritou Notes" },
-    body: JSON.stringify({ model: config.textModel, messages, tools, tool_choice: "auto", stream: true }),
+    // usage.include: the last event reports the tokens and the cost of the call.
+    body: JSON.stringify({ model: config.textModel, messages, tools, tool_choice: "auto", stream: true, usage: { include: true } }),
   });
   if (!response.ok || !response.body) {
     const body = await response.json().catch(() => null);
@@ -139,6 +147,13 @@ export const chatCompletion = async (
   const reasoning: Record<string, unknown>[] = [];
   for await (const event of sseEvents(response.body as unknown as AsyncIterable<Uint8Array>)) {
     if (event.error) throw aiError(`OpenRouter : ${event.error.message ?? "erreur pendant la génération"}`);
+    if (event.usage) {
+      onUsage?.({
+        tokensIn: Number(event.usage.prompt_tokens) || 0,
+        tokensOut: Number(event.usage.completion_tokens) || 0,
+        cost: Number(event.usage.cost) || 0,
+      });
+    }
     const delta: StreamDelta | undefined = event.choices?.[0]?.delta;
     if (!delta) continue;
     if (delta.content) {

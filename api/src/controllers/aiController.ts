@@ -41,6 +41,23 @@ export const getModels = async (req: Request, res: Response, next: NextFunction)
   }
 };
 
+// Text models for the chat's model picker (any chat user), cached: the list rarely changes.
+let modelCache: { at: number; models: { id: string; name: string; pricing: { prompt: number; completion: number } | null }[] } | null = null;
+const MODEL_CACHE_MS = 10 * 60 * 1000;
+
+export const getTextModels = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!modelCache || Date.now() - modelCache.at > MODEL_CACHE_MS) {
+      const { apiKey } = await getAiConfig();
+      const models = (await listTextModels(apiKey)).map(({ id, name, pricing }) => ({ id, name, pricing }));
+      modelCache = { at: Date.now(), models };
+    }
+    res.json(modelCache.models);
+  } catch (error) {
+    next(error);
+  }
+};
+
 /** What the chat UI needs: which models are configured (never the key). */
 export const getAiStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -101,12 +118,23 @@ export const getConversation = async (req: Request<{ id: string }>, res: Respons
   }
 };
 
+/** Renames a conversation and/or chooses its model (`model: null` goes back to the workspace's). */
 export const renameConversation = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const conversation = await ownConversation(req);
-    const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 120) : "";
-    if (!title) throw httpError("Titre requis");
-    res.json(await prisma.conversation.update({ where: { id: conversation.id }, data: { title } }));
+    const data: { title?: string; model?: string | null } = {};
+    if (req.body?.title !== undefined) {
+      const title = typeof req.body.title === "string" ? req.body.title.trim().slice(0, 120) : "";
+      if (!title) throw httpError("Titre requis");
+      data.title = title;
+    }
+    if (req.body?.model !== undefined) {
+      const model = req.body.model;
+      if (model !== null && (typeof model !== "string" || !/^[\w.\-/:]{1,120}$/.test(model))) throw httpError("Modèle invalide");
+      data.model = model;
+    }
+    if (!Object.keys(data).length) throw httpError("Titre requis");
+    res.json(await prisma.conversation.update({ where: { id: conversation.id }, data }));
   } catch (error) {
     next(error);
   }
@@ -147,7 +175,8 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     if (!text && !attachments.length) throw httpError("Message vide");
     if (attachments.length > MAX_ATTACHMENTS) throw httpError(`${MAX_ATTACHMENTS} fichiers maximum par message.`);
     const parts = attachments.map(attachmentToPart);
-    const config = await getAiConfig();
+    // The conversation's own model when one was chosen.
+    const config = await getAiConfig().then((workspace) => ({ ...workspace, textModel: conversation.model ?? workspace.textModel }));
     const ctx = await toolContext(req);
     busyConversations.add(conversation.id);
     locked = conversation.id;
@@ -178,13 +207,24 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     const abort = new AbortController();
     res.on("close", () => !res.writableEnded && abort.abort());
 
-    const finish = async () => {
-      await prisma.conversation.update({ where: { id: conversation.id }, data: { updated_at: new Date() } });
+    const finish = async (usage?: { tokensIn: number; tokensOut: number; cost: number }) => {
+      const updated = await prisma.conversation.update({
+        where: { id: conversation.id },
+        data: {
+          updated_at: new Date(),
+          ...(usage && { tokens_in: { increment: usage.tokensIn }, tokens_out: { increment: usage.tokensOut }, cost: { increment: usage.cost } }),
+        },
+      });
       const rows = await prisma.aiMessage.findMany({ where: { conversationId: conversation.id }, orderBy: { id: "asc" } });
-      return { messages: toDisplayMessages(rows), changedDocumentIds: [...ctx.changed], treeChanged: Boolean(ctx.treeChanged) };
+      return {
+        messages: toDisplayMessages(rows),
+        changedDocumentIds: [...ctx.changed],
+        treeChanged: Boolean(ctx.treeChanged),
+        ...(typeof updated?.tokens_in === "number" && { usage: { tokensIn: updated.tokens_in, tokensOut: updated.tokens_out, cost: updated.cost } }),
+      };
     };
     try {
-      await runTurn({
+      const usage = await runTurn({
         conversationId: conversation.id,
         page: conversation.document,
         userMessage: { role: "user", content: parts.length ? [{ type: "text", text: text || "(voir les fichiers joints)" }, ...parts] : text },
@@ -195,7 +235,7 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
         signal: abort.signal,
       });
       const title = await titling;
-      send({ type: "done", ...(await finish()), ...(title && { title }) });
+      send({ type: "done", ...(await finish(usage ?? undefined)), ...(title && { title }) });
     } catch (error) {
       if (!abort.signal.aborted) {
         console.error(error);

@@ -58,6 +58,17 @@ describe("OpenRouter client", () => {
     expect(await getAiConfig()).toEqual({ apiKey: "plain:enc", textModel: "m", imageModel: null });
   });
 
+  it("asks for the usage and reports the tokens and cost of the call", async () => {
+    const usage = vi.fn();
+    fetchMock.mockImplementationOnce(async () => {
+      const body = ['data: {"choices":[{"delta":{"content":"Ok"}}]}', 'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"cost":0.0004}}', "data: [DONE]", ""].join("\n");
+      return new Response(body);
+    });
+    await chatCompletion(config, [], [], { onUsage: usage });
+    expect(usage).toHaveBeenCalledWith({ tokensIn: 12, tokensOut: 3, cost: 0.0004 });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).usage).toEqual({ include: true });
+  });
+
   it("streams text deltas and returns the assembled message", async () => {
     fetchMock.mockResolvedValue(stream({ role: "assistant", content: "Sal" }, { content: "ut" }, { content: "" }));
     const deltas: string[] = [];

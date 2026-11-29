@@ -6,6 +6,16 @@ import { useConfirm } from "../hooks/useConfirm";
 import { notifyDocumentsChanged, notifySchedulersChanged } from "../utils/documentEvents";
 import { AssistantMessage, LiveReplyView, UserMessage, type ChatAction, type DisplayMessage } from "./ai/ChatMessages";
 import { ConversationList, type ConversationSummary } from "./ai/ConversationList";
+import { ModelPicker } from "./ai/ModelPicker";
+
+interface Usage {
+  tokensIn: number;
+  tokensOut: number;
+  cost: number;
+}
+
+const formatTokens = (count: number) => (count >= 1000 ? `${(count / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} k` : String(count));
+const formatCost = (cost: number) => `${cost.toLocaleString("fr-FR", { maximumFractionDigits: cost < 0.01 ? 4 : 2 })} $`;
 
 interface AiStatus {
   configured: boolean;
@@ -47,7 +57,7 @@ type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string }
   | { type: "action"; summary: string; ok: boolean }
-  | { type: "done"; messages: DisplayMessage[]; changedDocumentIds: number[]; treeChanged?: boolean; title?: string }
+  | { type: "done"; messages: DisplayMessage[]; changedDocumentIds: number[]; treeChanged?: boolean; title?: string; usage?: Usage }
   | { type: "error"; message: string; messages?: DisplayMessage[]; changedDocumentIds?: number[]; treeChanged?: boolean };
 
 const TOOL_LABELS: Record<string, string> = {
@@ -188,6 +198,9 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const [sending, setSending] = useState(false);
   const [live, setLive] = useState<LiveReply | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Model of the open conversation (null: workspace default) and what it used so far.
+  const [model, setModel] = useState<string | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -234,6 +247,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   useEffect(() => {
     if (activeId === null) {
       setMessages([]);
+      setUsage(null);
       return;
     }
     if (createdRef.current === activeId) {
@@ -246,7 +260,11 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
         if (!res.ok) throw new Error(await errorMessage(res));
         return res.json();
       })
-      .then((data) => setMessages(data.messages))
+      .then((data) => {
+        setMessages(data.messages);
+        setModel(data.model ?? null);
+        setUsage(data.tokens_in || data.tokens_out ? { tokensIn: data.tokens_in, tokensOut: data.tokens_out, cost: data.cost } : null);
+      })
       .catch(() => setError("Impossible de charger cette conversation."));
   }, [activeId]);
 
@@ -269,6 +287,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
 
   const select = (id: number | null) => {
     if (sending) return;
+    if (id === null) setModel(null);
     setActiveId(id);
     setError("");
     setPickerOpen(false);
@@ -311,6 +330,8 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
         if (!res.ok) throw new Error(await errorMessage(res));
         const created: ConversationSummary = await res.json();
         conversationId = created.id;
+        // A model chosen before the first message applies to the new conversation.
+        if (model) await apiFetch(`/api/ai/conversations/${created.id}`, { method: "PATCH", body: JSON.stringify({ model }) });
         setConversations((list) => [created, ...list]);
         createdRef.current = created.id;
         setActiveId(created.id);
@@ -350,6 +371,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           reply = { ...reply, tool: null, actions: [...reply.actions, { summary: event.summary, ok: event.ok }] };
         } else {
           if (event.messages) setMessages(event.messages);
+          if (event.type === "done" && event.usage) setUsage(event.usage);
           // Short title written by the model for a new conversation.
           if (event.type === "done" && event.title) {
             const title = event.title;
@@ -516,7 +538,20 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
               <Icon><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" /></Icon>
             </button>
             {modelLabel && (
-              <span className="truncate rounded-md bg-chip px-1.5 py-0.5 font-mono text-[11px] text-muted" title={`Modèle : ${status?.textModel ?? ""}`}>{modelLabel}</span>
+              <ModelPicker
+                value={model}
+                defaultModel={status?.textModel ?? null}
+                disabled={sending}
+                onChange={(next) => {
+                  setModel(next);
+                  if (activeId !== null) void apiFetch(`/api/ai/conversations/${activeId}`, { method: "PATCH", body: JSON.stringify({ model: next }) });
+                }}
+              />
+            )}
+            {usage && (
+              <span className="shrink-0 font-mono text-[11px] text-muted" title={`${usage.tokensIn.toLocaleString("fr-FR")} tokens envoyés, ${usage.tokensOut.toLocaleString("fr-FR")} reçus`}>
+                {formatTokens(usage.tokensIn + usage.tokensOut)} tokens{usage.cost > 0 ? ` · ${formatCost(usage.cost)}` : ""}
+              </span>
             )}
             {isPage && <span className="hidden truncate text-[11px] text-muted/80 lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
           </div>
