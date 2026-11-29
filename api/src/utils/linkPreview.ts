@@ -12,13 +12,46 @@ for (const [network, prefix] of [
   ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blocked.addSubnet(network, prefix, "ipv4");
 for (const [network, prefix] of [
-  ["::", 96], ["64:ff9b::", 96], ["100::", 64],
+  ["::", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64],
   ["2001::", 32], ["2001:db8::", 32], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
 ] as const) blocked.addSubnet(network, prefix, "ipv6");
 blocked.addAddress("::1", "ipv6");
 
+/** The 8 groups of an IPv6 address (with "::" and a dotted IPv4 tail expanded). */
+const ipv6Groups = (address: string): number[] | null => {
+  let text = address.toLowerCase().split("%")[0];
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (dotted) {
+    const [a, b, c, d] = dotted[1].split(".").map(Number);
+    text = text.slice(0, -dotted[1].length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = text.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail === undefined ? [] : tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...new Array(8 - left.length - right.length).fill("0"), ...right];
+  return groups.length === 8 ? groups.map((group) => parseInt(group, 16)) : null;
+};
+
+/**
+ * An IPv4 address carried by an IPv6 one: NAT64 (64:ff9b::/96, what DNS64 networks return for
+ * IPv4-only sites) or IPv4-mapped (::ffff:0:0/96). Checked as IPv4, so a NAT64 network can
+ * reach public sites but 64:ff9b::10.0.0.1 or ::ffff:127.0.0.1 stay blocked.
+ */
+const embeddedIpv4 = (address: string) => {
+  const groups = ipv6Groups(address);
+  if (!groups) return null;
+  const nat64 = groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((group) => group === 0);
+  const mapped = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
+  if (!nat64 && !mapped) return null;
+  return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join(".");
+};
+
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
+  if (family === 6) {
+    const ipv4 = embeddedIpv4(address);
+    if (ipv4) return !blocked.check(ipv4, "ipv4");
+  }
   return family !== 0 && !blocked.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 

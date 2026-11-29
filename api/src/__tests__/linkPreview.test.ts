@@ -17,6 +17,14 @@ describe("link preview address validation", () => {
     expect(isPublicAddress("2606:4700:4700::1111")).toBe(true);
   });
 
+  it("reads NAT64 and IPv4-mapped addresses as the IPv4 they carry", () => {
+    // DNS64 networks answer 64:ff9b::<IPv4> for IPv4-only sites: public ones go through.
+    expect(isPublicAddress("64:ff9b::23d3:7a6d")).toBe(true);
+    expect(isPublicAddress("64:ff9b::35.211.122.109")).toBe(true);
+    expect(isPublicAddress("::ffff:8.8.8.8")).toBe(true);
+    for (const address of ["64:ff9b::a00:1", "64:ff9b::10.0.0.1", "64:ff9b::7f00:1", "64:ff9b::169.254.169.254", "::ffff:10.0.0.1", "::ffff:7f00:1", "64:ff9b:1::8.8.8.8"]) expect(isPublicAddress(address), address).toBe(false);
+  });
+
   it("rejects invalid schemes, credentials, private literals and nonstandard ports", () => {
     for (const url of ["file:///etc/passwd", "ftp://example.com", "http://localhost", "http://local.local", "http://127.1", "http://2130706433", "http://[::1]", "http://[::ffff:127.0.0.1]", "https://example.com:8443", "https://user:pass@example.com"]) expect(() => parsePublicUrl(url), url).toThrow();
     expect(parsePublicUrl("https://example.com/page").hostname).toBe("example.com");
