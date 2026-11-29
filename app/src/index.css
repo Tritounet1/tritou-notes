@@ -58,6 +58,101 @@
 
 }
 
+/* Dark theme: the same tokens, redefined. data-theme is set on <html> before the first paint
+   (index.html) from the choice saved on this device, or the system setting. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-frame: #0e0e0d;
+  --color-paper: #191917;
+  --color-paper-soft: #21201e;
+  --color-paper-warm: #1d1c1a;
+  --color-line: #2d2c29;
+  --color-line-strong: #383632;
+  --color-line-soft: #252422;
+  --color-chip: #292825;
+
+  --color-ink: #edebe6;
+  --color-ink-2: #cac7c0;
+  --color-muted: #9b978f;
+
+  --color-indigo: #7f73fb;
+  --color-indigo-ink: #9d94ff;
+  --color-indigo-tint: #24214a;
+  --color-indigo-soft: #312c68;
+
+  --color-neon-ink: #c9ee5c;
+  --color-neon-tint: #263010;
+  --color-neon-dot: #9fd21c;
+
+  --color-coral: #f0874a;
+  --color-coral-ink: #ffb084;
+  --color-coral-tint: #3b2316;
+
+  --color-danger: #ec6a50;
+  --color-danger-ink: #ff9c87;
+  --color-danger-tint: #3c1d17;
+
+  --color-code: #121212;
+  --color-stone: #5d5a53;
+  --color-stone-soft: #45433e;
+  --color-stone-line: #4d4b45;
+  --color-taupe: #8f8b83;
+  --color-umber: #b8b4ab;
+  --color-night: #0b0b0a;
+}
+/* "Ink" surfaces (checked boxes, dark buttons, badges) stay dark in the dark theme. */
+:root[data-theme="dark"] .bg-ink {
+  background-color: #3a3833;
+}
+:root[data-theme="dark"] .btn-ink {
+  background-color: #3a3833;
+}
+:root[data-theme="dark"] .btn-ink:hover:not(:disabled) {
+  background-color: #46443e;
+}
+:root[data-theme="dark"] .modal-backdrop,
+:root[data-theme="dark"] .bg-ink\/30 {
+  background-color: rgb(0 0 0 / 0.55);
+}
+:root[data-theme="dark"] .bg-ink.text-paper {
+  color: var(--color-ink);
+}
+:root[data-theme="dark"] .hover\:bg-ink-2:hover,
+:root[data-theme="dark"] .bg-ink-2 {
+  background-color: #46443e;
+}
+:root[data-theme="dark"] .hover\:bg-black\/\[0\.04\]:hover {
+  background-color: rgb(255 255 255 / 0.05);
+}
+:root[data-theme="dark"] .paper,
+:root[data-theme="dark"] [role="dialog"],
+:root[data-theme="dark"] [role="menu"] {
+  --tw-shadow-color: rgb(0 0 0 / 0.6);
+}
+
+/* Neon surfaces keep dark text; dark pattern cards and covers stay dark. */
+:root[data-theme="dark"] .bg-neon,
+:root[data-theme="dark"] .bg-neon.text-ink,
+:root[data-theme="dark"] .btn-neon {
+  color: #1c1b19;
+}
+:root[data-theme="dark"] .highlight {
+  background: linear-gradient(transparent 58%, rgb(212 244 90 / 0.4) 58%, rgb(212 244 90 / 0.4) 92%, transparent 92%);
+}
+:root[data-theme="dark"] .cover-ink,
+:root[data-theme="dark"] .cover-ink-neon {
+  background-color: #262521;
+}
+:root[data-theme="dark"] .cover-ink {
+  background-image: radial-gradient(#3e3c36 1.2px, transparent 1.3px);
+}
+:root[data-theme="dark"] .cover-grid {
+  background-image: linear-gradient(#5b3624 1px, transparent 1px), linear-gradient(90deg, #5b3624 1px, transparent 1px);
+}
+:root[data-theme="dark"] .cover-stripes {
+  background: repeating-linear-gradient(135deg, #a9c93c 0 10px, #7f9a26 10px 20px);
+}
+
 /* A utility so the btn-* variants below can @apply it. */
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-[11px] text-sm font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
@@ -445,4 +540,10 @@
 body.col-resizing {
   cursor: col-resize;
   user-select: none;
+}
+
+/* Checked boxes of text pages stay dark in the dark theme. */
+:root[data-theme="dark"] .doc-editor ul[data-type="taskList"] input[type="checkbox"]:checked {
+  border-color: #3a3833;
+  background-color: #3a3833;
 }

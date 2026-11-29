@@ -36,6 +36,10 @@ flowchart TD
 | `/users`, `/user/:id` | Liste et édition des utilisateurs | Oui |
 | `/settings` | Mot de passe personnel ; configuration globale pour les administrateurs | Oui |
 
+## Thème clair et sombre
+
+Les couleurs sont des jetons Tailwind (`@theme` dans `app/src/index.css`), redéfinis sous `:root[data-theme="dark"]`. Le bouton à côté de la déconnexion fait défiler Système → Clair → Sombre ; le choix est enregistré sur l’appareil (`localStorage`, clé `theme`, `app/src/utils/theme.ts`). Un script dans `index.html` pose `data-theme` avant le premier affichage (pas de flash), et le thème « Système » suit les changements du réglage de l’OS. Les surfaces « encre » (cases cochées, boutons sombres) et les surfaces néon gardent un contraste fixe grâce à quelques règles dédiées.
+
 ## Accès à l’API
 
 `apiFetch` préfixe les chemins avec `VITE_API_URL` (par défaut `http://localhost:3000`), utilise `Content-Type: application/json` et inclut les cookies. L’état métier est principalement local aux pages ; l’authentification est partagée par contexte.

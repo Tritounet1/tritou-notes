@@ -3,6 +3,7 @@ import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { NotificationBell } from "./NotificationBell";
 import { ImportDialog } from "./ImportDialog";
 import { useState } from "react";
+import { getThemeChoice, setThemeChoice, type ThemeChoice } from "../utils/theme";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -29,6 +30,33 @@ const icons = {
   logout: "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3",
 };
 
+
+const THEMES: { value: ThemeChoice; label: string; icon: string }[] = [
+  { value: "system", label: "Thème : système", icon: "M4 5h16v11H4zM9 20h6M12 16v4" },
+  { value: "light", label: "Thème : clair", icon: "M12 4V2M12 22v-2M4.9 4.9 3.5 3.5M20.5 20.5l-1.4-1.4M4 12H2M22 12h-2M4.9 19.1l-1.4 1.4M20.5 3.5l-1.4 1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" },
+  { value: "dark", label: "Thème : sombre", icon: "M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" },
+];
+
+/** Cycles system → light → dark (saved on this device). */
+const ThemeButton = () => {
+  const [choice, setChoice] = useState<ThemeChoice>(getThemeChoice);
+  const current = THEMES.find((theme) => theme.value === choice) ?? THEMES[0];
+  const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setThemeChoice(next.value);
+        setChoice(next.value);
+      }}
+      aria-label={`${current.label} (changer)`}
+      title={`${current.label} · cliquer pour « ${next.label.replace("Thème : ", "")} »`}
+      className="icon-btn w-8 h-8"
+    >
+      <Icon d={current.icon} className="w-4 h-4" />
+    </button>
+  );
+};
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -163,6 +191,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
           <span className="font-semibold text-ink text-[13px] truncate">{user?.username}</span>
           <span className="font-mono text-[10px] text-muted tracking-[0.06em]">{isAdmin ? "ADMIN" : "MEMBRE"}</span>
         </span>
+        <ThemeButton />
         <button type="button" onClick={logout} aria-label="Déconnexion" title="Déconnexion" className="icon-btn w-8 h-8">
           <Icon d={icons.logout} className="w-4 h-4" />
         </button>
