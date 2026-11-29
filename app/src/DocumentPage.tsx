@@ -14,6 +14,7 @@ import { docTypeStyles } from "./utils/docTypes";
 import { coverStyle } from "./utils/covers";
 import { CoverPicker, IconPicker } from "./components/PageAppearance";
 import { ExportMenu } from "./components/ExportMenu";
+import { TemplatePicker } from "./components/TemplatePicker";
 import { CollabPresence } from "./components/CollabPresence";
 import { userColor } from "./editor/collab";
 import { useCollab } from "./hooks/useCollab";
@@ -315,6 +316,17 @@ export const DocumentPage = () => {
           </dl>
 
           <hr className="my-1 border-line-soft" />
+
+          {canModify && document.type !== "EXCEL" && (document.type === "TEXT" ? !text.trim() : !/"title"/.test(text)) && (
+            <TemplatePicker
+              documentId={document.id}
+              type={document.type}
+              onApplied={() => {
+                notifyDocumentsChanged();
+                reloadSavedVersion();
+              }}
+            />
+          )}
 
           {document.type === "TODO" && (
             <div className="pb-20">

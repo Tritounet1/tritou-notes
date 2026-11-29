@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { openDailyPage } from "./utils/dailyPage";
+import { notifyDocumentsChanged } from "./utils/documentEvents";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
 import { DUE_TONES, dueState, formatDue, PRIORITIES, type TodoItem } from "./utils/todos";
@@ -20,6 +22,7 @@ const sortKey = (item: AgendaItem) => `${item.todo.due ?? "9999"}|${["high", "me
 export const TodayPage = () => {
   const { hasPermission } = useAuth();
   const canEdit = hasPermission("modifyDocument");
+  const navigate = useNavigate();
   const [data, setData] = useState<{ today: string; items: AgendaItem[] } | null>(null);
   const [error, setError] = useState("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
@@ -70,7 +73,26 @@ export const TodayPage = () => {
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-7 px-6 pt-10 pb-16 sm:px-10">
       <header className="flex flex-col gap-2">
-        <h1 className="page-title">Aujourd’hui</h1>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="page-title">Aujourd’hui</h1>
+          {hasPermission("createDocument") && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const { id } = await openDailyPage();
+                  notifyDocumentsChanged();
+                  navigate(`/document/${id}`);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Page du jour indisponible");
+                }
+              }}
+              className="btn-secondary"
+            >
+              📓 Page du jour
+            </button>
+          )}
+        </div>
         <p className="text-[15px] text-ink-2">
           {data
             ? `${new Date(`${today}T12:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} · ${dueToday ? `${dueToday} tâche${dueToday > 1 ? "s" : ""} à faire aujourd’hui` : "rien d’urgent"}`

@@ -42,6 +42,10 @@ Les trois formats sont stockés dans le champ `Document.text`. Un bloc planifica
 
 L’étoile de la barre d’une page l’ajoute aux favoris de l’utilisateur (table `DocumentFavorite`), affichés en tête de la barre latérale. Chaque ouverture d’une page par un utilisateur connecté met à jour `DocumentVisit` ; « Récemment ouverts » sur l’accueil montre ses dernières pages ouvertes (`GET /api/documents/shortcuts`, `PUT /api/documents/:id/favorite`).
 
+## Modèles et page du jour
+
+Une page texte vide ou une liste vide propose « Partir d’un modèle » : compte-rendu de réunion, journal, projet, plan de la semaine, liste de départ. Les modèles sont définis côté API (`api/src/utils/pageTemplates.ts`, `GET /api/documents/templates`, `POST /api/documents/:id/template` qui refuse une page non vide). L’assistant peut aussi créer une page depuis un modèle (`create_page` avec `template`). « Page du jour » (page Aujourd’hui et palette ⌘K) ouvre la page datée du jour sous la page racine « Journal », en créant les deux au besoin avec le modèle journal (`POST /api/documents/daily`).
+
 ## Recherche
 
 La palette (⌘K) cherche les titres dans la liste des pages, puis le contenu des pages via `GET /api/documents/search?q=` (`api/src/services/searchService.ts`) : texte Markdown sans la syntaxe des blocs, tâches et notes des listes, cellules des tableurs. Une correspondance qui ne porte que sur le JSON (clé, identifiant) est ignorée. Chaque résultat montre un extrait autour du mot trouvé, sans tenir compte des accents.

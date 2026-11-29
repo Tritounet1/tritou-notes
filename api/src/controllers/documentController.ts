@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { recordVisit } from "./shortcutController";
+import { httpError } from "../utils/httpError";
+import { findTemplate, longDate } from "../utils/pageTemplates";
 import { prisma } from "../config/prismaClient";
 import { ACTIVE, trashDocumentTree } from "../services/documentService";
 import { schedulerPreview } from "../services/schedulerService";
@@ -13,7 +15,11 @@ export const createDocument = async (
   next: NextFunction,
 ) => {
   try {
-    const { title, type, parentId, folderId } = req.body;
+    const { title, parentId, folderId } = req.body;
+    // A template gives the page its type, content and icon.
+    const template = req.body.template === undefined ? undefined : findTemplate(req.body.template);
+    if (req.body.template !== undefined && !template) throw httpError("Modèle inconnu.");
+    const type = template?.type ?? req.body.type;
     const author = await prisma.user.findFirst({ where: { id: req.user.id } });
 
     if (!author) {
@@ -26,6 +32,7 @@ export const createDocument = async (
       data: {
         title: title,
         type: type,
+        ...(template && { text: template.content(longDate()), icon: template.icon }),
         ...(parent !== null && { parent: { connect: { id: parent } } }),
         ...(folder !== null && { folder: { connect: { id: folder } } }),
         lastEditor: { connect: { id: author.id } },

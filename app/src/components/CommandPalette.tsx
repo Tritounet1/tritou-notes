@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { docTypeStyles } from "../utils/docTypes";
+import { openDailyPage } from "../utils/dailyPage";
 
 interface Item {
   id: string;
@@ -137,6 +138,21 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
     ["Utilisateurs", "/users", isAdmin],
     ["Paramètres", "/settings", true],
   ];
+  const dailyItems: Item[] =
+    hasPermission("createDocument") && matches("Page du jour journal")
+      ? [{
+          id: "daily",
+          group: "Aller à",
+          label: "Page du jour",
+          hint: "Journal",
+          run: async () => {
+            const { id } = await openDailyPage();
+            notifyDocumentsChanged();
+            go(`/document/${id}`)();
+          },
+        }]
+      : [];
+
   const pageItems: Item[] = pages
     .filter(([label, , allowed]) => allowed && matches(label))
     .map(([label, path]) => ({ id: `page-${path}`, group: "Aller à", label, run: go(path) }));
@@ -161,7 +177,7 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         }]
       : [];
 
-  const items = [...docItems, ...contentItems, ...scrapingItems, ...pageItems, ...actionItems];
+  const items = [...docItems, ...contentItems, ...scrapingItems, ...pageItems, ...dailyItems, ...actionItems];
   const current = Math.min(active, Math.max(items.length - 1, 0));
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { resolveFolder } from "../utils/folderTree";
 import type { ToolDefinition } from "./openrouter";
 import { can, label, positiveInt, requirePermission, string, ToolError, type Tool, type ToolContext, type ToolResult } from "./toolKit";
 import { pageExtraTools } from "./pageExtraTools";
+import { findTemplate, longDate, PAGE_TEMPLATES } from "../utils/pageTemplates";
 import { scheduleTools } from "./scheduleTools";
 import { todoExtras, todosOf, withExtras } from "../utils/todos";
 import { scrapingTools } from "./scrapingTools";
@@ -152,7 +153,8 @@ const pageTools: Record<string, Tool> = {
       description:
         "Crée une page (texte Markdown par défaut, ou tableur EXCEL / liste TODO à remplir ensuite avec set_cells / update_todos), " +
         "soit comme sous-page d’une autre (parentId), soit à la racine d’un dossier (folderId). " +
-        "Un lien ::page[id]:: est ajouté à la fin du parent s’il s’agit d’une page texte.",
+        "Un lien ::page[id]:: est ajouté à la fin du parent s’il s’agit d’une page texte. " +
+        `\`template\` part d’un modèle (${PAGE_TEMPLATES.map((t) => `${t.id} : ${t.label}`).join(" ; ")}) : il fixe le type et le contenu de départ.`,
       parameters: {
         type: "object",
         properties: {
@@ -161,14 +163,18 @@ const pageTools: Record<string, Tool> = {
           text: { type: "string", description: "Contenu Markdown initial (pages TEXT)" },
           parentId: { type: "integer", description: "Page parente (optionnel)" },
           folderId: { type: "integer", description: "Dossier, pour une page sans parent (optionnel, voir list_folders)" },
+          template: { type: "string", enum: PAGE_TEMPLATES.map((t) => t.id) },
         },
         required: ["title"],
       },
     },
-    run: async ({ title, type, text, parentId, folderId }, ctx) => {
+    run: async ({ title, type, text, parentId, folderId, template: templateId }, ctx) => {
       requirePermission(ctx, "createDocument");
       const name = string(title, "title");
-      const pageType = type === undefined ? "TEXT" : String(type).toUpperCase();
+      const template = templateId === undefined ? undefined : findTemplate(templateId);
+      if (templateId !== undefined && !template) throw new ToolError(`Modèle inconnu : ${templateId}.`);
+      if (template && text !== undefined) throw new ToolError("Donne soit `template`, soit `text`.");
+      const pageType = template?.type ?? (type === undefined ? "TEXT" : String(type).toUpperCase());
       if (pageType !== "TEXT" && pageType !== "EXCEL" && pageType !== "TODO") throw new ToolError("`type` doit valoir TEXT, EXCEL ou TODO.");
       if (parentId != null && folderId != null) throw new ToolError("Choisis soit parentId (sous-page), soit folderId (dossier), pas les deux.");
       if (pageType !== "TEXT" && text !== undefined) {
@@ -180,7 +186,8 @@ const pageTools: Record<string, Tool> = {
         data: {
           title: name,
           type: pageType,
-          text: pageType === "TEXT" && typeof text === "string" ? text : "",
+          text: template ? template.content(longDate()) : pageType === "TEXT" && typeof text === "string" ? text : "",
+          ...(template && { icon: template.icon }),
           author: { connect: { id: ctx.userId } },
           lastEditor: { connect: { id: ctx.userId } },
           ...(parent !== null && { parent: { connect: { id: parent } } }),
