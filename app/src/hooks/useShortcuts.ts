@@ -7,7 +7,7 @@ import { DOCUMENTS_CHANGED } from "../utils/documentEvents";
 export interface ShortcutPage {
   id: number;
   title: string;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   icon: string | null;
   cover: string | null;
   last_update: string;

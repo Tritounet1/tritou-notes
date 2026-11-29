@@ -5,7 +5,7 @@ import { apiFetch } from "../../api";
 export interface MentionedPage {
   id: number;
   title: string;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
 }
 
 export const MAX_MENTIONS = 5;

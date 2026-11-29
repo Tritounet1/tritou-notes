@@ -1,3 +1,5 @@
+import { cellText, parseDatabase } from "./database";
+
 // ---- Block diff (paragraphs, lists, tables…), for the history view ----
 
 export type BlockChange =
@@ -120,6 +122,10 @@ export const readableVersion = (type: string, text: string) => {
     } catch {
       return text;
     }
+  }
+  if (type === "DATABASE") {
+    const db = parseDatabase(text);
+    return db.rows.map((row) => db.columns.map((column) => `${column.name} : ${cellText(row.cells[column.id])}`).join("\n")).join("\n\n");
   }
   if (type === "EXCEL") {
     try {

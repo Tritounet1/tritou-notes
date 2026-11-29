@@ -6,6 +6,7 @@ import { MovePageModal, type PageLocation } from "./components/MovePageModal";
 import { SpreadsheetEditor } from "./components/SpreadsheetEditor";
 import { SubPageBlock, type SubPage } from "./components/SubPageBlock";
 import { TodoEditor } from "./components/TodoEditor";
+import { DatabaseEditor } from "./components/DatabaseEditor";
 import type { TextDocumentEditorHandle } from "./editor/TextDocumentEditor";
 import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
@@ -27,6 +28,7 @@ const docTypeIcons = {
   TEXT: <><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
   EXCEL: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16" /></>,
   TODO: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></>,
+  DATABASE: <><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z" /><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" /></>,
 };
 
 const NO_SUB_PAGES: SubPage[] = [];
@@ -374,7 +376,7 @@ export const DocumentPage = () => {
 
           <hr className="my-1 border-line-soft" />
 
-          {canModify && document.type !== "EXCEL" && (document.type === "TEXT" ? !text.trim() : !/"title"/.test(text)) && (
+          {canModify && (document.type === "TEXT" || document.type === "TODO") && (document.type === "TEXT" ? !text.trim() : !/"title"/.test(text)) && (
             <TemplatePicker
               documentId={document.id}
               type={document.type}
@@ -383,6 +385,12 @@ export const DocumentPage = () => {
                 reloadSavedVersion();
               }}
             />
+          )}
+
+          {document.type === "DATABASE" && (
+            <div className="pb-20">
+              <DatabaseEditor key={loadedVersion} data={text} onChange={handleTextChange} readOnly={!canModify} />
+            </div>
           )}
 
           {document.type === "TODO" && (

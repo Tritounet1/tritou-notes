@@ -12,7 +12,7 @@ export interface Document {
   public: boolean;
   last_update: string;
   authorId: number | null;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   parentId: number | null;
   folderId: number | null;
   /** Folder path of the page's top-level ancestor, root first (GET only). */

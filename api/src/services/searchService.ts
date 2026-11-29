@@ -1,5 +1,6 @@
 import { prisma } from "../config/prismaClient";
 import { todosOf } from "../utils/todos";
+import { databaseText, parseDatabase } from "../utils/database";
 
 // Full-text search across pages: titles, Markdown text, to-do tasks and spreadsheet cells, with
 // a readable excerpt around the match (not the raw JSON of lists and sheets).
@@ -10,6 +11,7 @@ const CONTEXT = 60;
 /** What a reader sees of a page, as plain text. */
 export const searchableText = (type: string, text: string) => {
   if (type === "TODO") return todosOf(text).map((todo) => [todo.title, todo.description].filter(Boolean).join(" — ")).join("\n");
+  if (type === "DATABASE") return databaseText(parseDatabase(text));
   if (type === "EXCEL") {
     try {
       const cells = JSON.parse(text || "{}") as Record<string, { value?: string; formula?: string }>;

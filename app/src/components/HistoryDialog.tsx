@@ -19,7 +19,7 @@ interface Version {
 
 interface HistoryDialogProps {
   documentId: number;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   current: { title: string; text: string };
   canModify: boolean;
   onClose: () => void;

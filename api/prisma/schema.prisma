@@ -95,6 +95,7 @@ enum DocumentType {
   TEXT
   EXCEL
   TODO
+  DATABASE
 }
 
 model ScrapingScheduler {

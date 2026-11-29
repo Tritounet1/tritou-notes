@@ -540,7 +540,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
               >
                 <Icon className="h-3.5 w-3.5 shrink-0 text-muted"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5" /></Icon>
                 <span className="truncate">{page.title || "Sans titre"}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-muted">{page.type === "TODO" ? "To-do" : page.type === "EXCEL" ? "Tableur" : "Page"}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-muted">{page.type === "TODO" ? "To-do" : page.type === "EXCEL" ? "Tableur" : page.type === "DATABASE" ? "Base" : "Page"}</span>
               </button>
             </li>
           ))}

@@ -145,7 +145,7 @@ describe("create_page", () => {
   });
 
   it("refuses unknown types and text for structured pages instead of dropping them", async () => {
-    expect(await run("create_page", { title: "Autre", type: "PDF" })).toMatchObject({ ok: false, summary: expect.stringContaining("TEXT, EXCEL ou TODO") });
+    expect(await run("create_page", { title: "Autre", type: "PDF" })).toMatchObject({ ok: false, summary: expect.stringContaining("TEXT, EXCEL, TODO ou DATABASE") });
     expect(await run("create_page", { title: "Budget", type: "EXCEL", text: "a;b" })).toMatchObject({ ok: false, summary: expect.stringContaining("set_cells") });
     expect(await run("create_page", { title: "Courses", type: "TODO", text: "- lait" })).toMatchObject({ ok: false, summary: expect.stringContaining("update_todos") });
     expect(db.document.create).not.toHaveBeenCalled();

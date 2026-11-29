@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { cellsToCsv, exportMarkdown, todosToMarkdown } from "../utils/importExport";
+import { cellsToCsv, databaseToCsv, exportMarkdown, todosToMarkdown } from "../utils/importExport";
 
 // "Exporter" in a page's toolbar: Markdown, CSV (spreadsheets) or PDF (the browser's print).
 
 interface ExportMenuProps {
   title: string;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   text: string;
   subPages: { id: number; title: string }[];
 }
@@ -35,6 +35,7 @@ export const ExportMenu = ({ title, type, text, subPages }: ExportMenuProps) => 
     ...(type === "TEXT" ? [{ label: "Markdown (.md)", run: () => download(fileName(title, "md"), exportMarkdown(title, text, new Map(subPages.map((page) => [page.id, page.title])), window.location.origin), "text/markdown") }] : []),
     ...(type === "TODO" ? [{ label: "Markdown (.md)", run: () => download(fileName(title, "md"), todosToMarkdown(title, text), "text/markdown") }] : []),
     ...(type === "EXCEL" ? [{ label: "CSV (.csv)", run: () => download(fileName(title, "csv"), cellsToCsv(text), "text/csv") }] : []),
+    ...(type === "DATABASE" ? [{ label: "CSV (.csv)", run: () => download(fileName(title, "csv"), databaseToCsv(text), "text/csv") }] : []),
     { label: "PDF (imprimer)", run: () => window.print() },
   ];
 

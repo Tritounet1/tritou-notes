@@ -6,6 +6,8 @@ import type { ToolDefinition } from "./openrouter";
 import { can, label, positiveInt, requirePermission, string, ToolError, type Tool, type ToolContext, type ToolResult } from "./toolKit";
 import { pageExtraTools } from "./pageExtraTools";
 import { findTemplate, longDate, PAGE_TEMPLATES } from "../utils/pageTemplates";
+import { emptyDatabase, parseDatabase } from "../utils/database";
+import { databaseTools } from "./databaseTools";
 import { scheduleTools } from "./scheduleTools";
 import { todoExtras, todosOf, withExtras } from "../utils/todos";
 import { scrapingTools } from "./scrapingTools";
@@ -27,13 +29,13 @@ const findPage = async (value: unknown) => {
 const findTextPage = async (value: unknown) => {
   const page = await findPage(value);
   if (page.type !== "TEXT") {
-    const hint = page.type === "TODO" ? "utilise update_todos" : "utilise set_cells";
+    const hint = page.type === "TODO" ? "utilise update_todos" : page.type === "DATABASE" ? "utilise update_database" : "utilise set_cells";
     throw new ToolError(`La page « ${page.title} » est de type ${page.type} : ${hint}.`);
   }
   return page;
 };
 
-const findPageOfType = async (value: unknown, type: "TODO" | "EXCEL") => {
+const findPageOfType = async (value: unknown, type: "TODO" | "EXCEL" | "DATABASE") => {
   const page = await findPage(value);
   if (page.type !== type) throw new ToolError(`La page « ${page.title} » est de type ${page.type}, pas ${type}.`);
   return page;
@@ -110,7 +112,7 @@ const pageTools: Record<string, Tool> = {
   read_page: {
     definition: {
       name: "read_page",
-      description: "Lit une page : titre, type, parents, sous-pages, pages qui la mentionnent (backlinks) et contenu (`text` en Markdown pour TEXT, `todos` pour TODO, `cells` pour EXCEL).",
+      description: "Lit une page : titre, type, parents, sous-pages, pages qui la mentionnent (backlinks) et contenu (`text` en Markdown pour TEXT, `todos` pour TODO, `cells` pour EXCEL, `database` — colonnes, lignes, vue — pour DATABASE).",
       parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     },
     run: async ({ id }) => {
@@ -122,7 +124,7 @@ const pageTools: Record<string, Tool> = {
       ]);
       if (page.type !== "TEXT") {
         // Structured pages are returned parsed, so the model never edits raw JSON.
-        const content = page.type === "TODO" ? { todos: todosOf(page.text) } : { cells: parseJson<Cells>(page.text, {}) };
+        const content = page.type === "TODO" ? { todos: todosOf(page.text) } : page.type === "DATABASE" ? { database: parseDatabase(page.text) } : { cells: parseJson<Cells>(page.text, {}) };
         return {
           output: { id: page.id, title: page.title, type: page.type, public: page.public, parentId: page.parentId, path: ancestors.map((a) => a.title), children, backlinks, ...content },
           summary: `Page lue : ${label(page.title)}`,
@@ -151,7 +153,7 @@ const pageTools: Record<string, Tool> = {
     definition: {
       name: "create_page",
       description:
-        "Crée une page (texte Markdown par défaut, ou tableur EXCEL / liste TODO à remplir ensuite avec set_cells / update_todos), " +
+        "Crée une page (texte Markdown par défaut, tableur EXCEL, liste TODO ou base de données DATABASE — colonnes Nom, Statut, Échéance — à remplir ensuite avec set_cells / update_todos / update_database), " +
         "soit comme sous-page d’une autre (parentId), soit à la racine d’un dossier (folderId). " +
         "Un lien ::page[id]:: est ajouté à la fin du parent s’il s’agit d’une page texte. " +
         `\`template\` part d’un modèle (${PAGE_TEMPLATES.map((t) => `${t.id} : ${t.label}`).join(" ; ")}) : il fixe le type et le contenu de départ.`,
@@ -159,7 +161,7 @@ const pageTools: Record<string, Tool> = {
         type: "object",
         properties: {
           title: { type: "string" },
-          type: { type: "string", enum: ["TEXT", "EXCEL", "TODO"] },
+          type: { type: "string", enum: ["TEXT", "EXCEL", "TODO", "DATABASE"] },
           text: { type: "string", description: "Contenu Markdown initial (pages TEXT)" },
           parentId: { type: "integer", description: "Page parente (optionnel)" },
           folderId: { type: "integer", description: "Dossier, pour une page sans parent (optionnel, voir list_folders)" },
@@ -175,10 +177,10 @@ const pageTools: Record<string, Tool> = {
       if (templateId !== undefined && !template) throw new ToolError(`Modèle inconnu : ${templateId}.`);
       if (template && text !== undefined) throw new ToolError("Donne soit `template`, soit `text`.");
       const pageType = template?.type ?? (type === undefined ? "TEXT" : String(type).toUpperCase());
-      if (pageType !== "TEXT" && pageType !== "EXCEL" && pageType !== "TODO") throw new ToolError("`type` doit valoir TEXT, EXCEL ou TODO.");
+      if (pageType !== "TEXT" && pageType !== "EXCEL" && pageType !== "TODO" && pageType !== "DATABASE") throw new ToolError("`type` doit valoir TEXT, EXCEL, TODO ou DATABASE.");
       if (parentId != null && folderId != null) throw new ToolError("Choisis soit parentId (sous-page), soit folderId (dossier), pas les deux.");
       if (pageType !== "TEXT" && text !== undefined) {
-        throw new ToolError(`\`text\` ne s’applique qu’aux pages TEXT : crée la page puis remplis-la avec ${pageType === "TODO" ? "update_todos" : "set_cells"}.`);
+        throw new ToolError(`\`text\` ne s’applique qu’aux pages TEXT : crée la page puis remplis-la avec ${pageType === "TODO" ? "update_todos" : pageType === "DATABASE" ? "update_database" : "set_cells"}.`);
       }
       const parent = parentId === undefined || parentId === null ? null : await resolveParent(parentId);
       const folder = parent === null && folderId != null ? await resolveFolder(folderId) : null;
@@ -186,7 +188,7 @@ const pageTools: Record<string, Tool> = {
         data: {
           title: name,
           type: pageType,
-          text: template ? template.content(longDate()) : pageType === "TEXT" && typeof text === "string" ? text : "",
+          text: template ? template.content(longDate()) : pageType === "DATABASE" ? JSON.stringify(emptyDatabase()) : pageType === "TEXT" && typeof text === "string" ? text : "",
           ...(template && { icon: template.icon }),
           author: { connect: { id: ctx.userId } },
           lastEditor: { connect: { id: ctx.userId } },
@@ -429,7 +431,7 @@ const pageTools: Record<string, Tool> = {
 
 };
 
-const tools: Record<string, Tool> = { ...pageTools, ...pageExtraTools, ...workspaceTools, ...scrapingTools, ...scheduleTools };
+const tools: Record<string, Tool> = { ...pageTools, ...pageExtraTools, ...databaseTools, ...workspaceTools, ...scrapingTools, ...scheduleTools };
 
 export const toolDefinitions: ToolDefinition[] = Object.values(tools).map(({ definition }) => ({ type: "function", function: definition }));
 

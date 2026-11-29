@@ -1,5 +1,6 @@
 import { parseDocumentImage } from "./documentImages";
 import { sheetEvaluator } from "./formulas";
+import { cellText, parseDatabase } from "./database";
 import { parseWebLink } from "./webLinks";
 
 // Pages to files (Markdown, CSV) and files to pages (Markdown, a Notion export, CSV).
@@ -75,6 +76,13 @@ export const cellsToCsv = (data: string) => {
     lines.push(fields.join(","));
   }
   return lines.join("\n") + "\n";
+};
+
+/** A database page as CSV: a header row with the column names, then its rows. */
+export const databaseToCsv = (data: string) => {
+  const db = parseDatabase(data);
+  const lines = [db.columns.map((column) => csvField(column.name)), ...db.rows.map((row) => db.columns.map((column) => csvField(cellText(row.cells[column.id]))))];
+  return lines.map((line) => line.join(",")).join("\n") + "\n";
 };
 
 // ---- Import ----

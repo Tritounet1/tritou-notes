@@ -14,7 +14,7 @@ interface Document {
   public: boolean;
   last_update: string;
   authorId: number | null;
-  type: "TEXT" | "EXCEL" | "TODO";
+  type: "TEXT" | "EXCEL" | "TODO" | "DATABASE";
   parentId: number | null;
   folderId: number | null;
 }
@@ -51,12 +51,13 @@ export const Dashboard = () => {
     }
   };
 
-  const handleCreateDocument = async (type: "TEXT" | "EXCEL" | "TODO") => {
+  const handleCreateDocument = async (type: "TEXT" | "EXCEL" | "TODO" | "DATABASE") => {
     setCreating(true);
     const titles = {
       TEXT: "Sans titre",
       EXCEL: "Nouveau tableur",
       TODO: "Ma liste de tâches",
+      DATABASE: "Nouvelle base",
     };
     try {
       const response = await apiFetch("/api/documents", {
@@ -138,6 +139,16 @@ export const Dashboard = () => {
         <>
           <rect x="3" y="3" width="18" height="18" rx="3" />
           <path d="m8 12 3 3 5-6" />
+        </>
+      ),
+    },
+    {
+      type: "DATABASE" as const,
+      desc: "Colonnes typées, filtres, tris",
+      icon: (
+        <>
+          <path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z" />
+          <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
         </>
       ),
     },

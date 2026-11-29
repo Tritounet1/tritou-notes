@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { recordVisit } from "./shortcutController";
 import { httpError } from "../utils/httpError";
 import { findTemplate, longDate } from "../utils/pageTemplates";
+import { emptyDatabase } from "../utils/database";
 import { prisma } from "../config/prismaClient";
 import { ACTIVE, trashDocumentTree } from "../services/documentService";
 import { schedulerPreview } from "../services/schedulerService";
@@ -33,6 +34,7 @@ export const createDocument = async (
         title: title,
         type: type,
         ...(template && { text: template.content(longDate()), icon: template.icon }),
+        ...(!template && type === "DATABASE" && { text: JSON.stringify(emptyDatabase()) }),
         ...(parent !== null && { parent: { connect: { id: parent } } }),
         ...(folder !== null && { folder: { connect: { id: folder } } }),
         lastEditor: { connect: { id: author.id } },
