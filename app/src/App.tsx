@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AuthProvider } from "./components/AuthProvider";
 import { Navigation } from "./components/Navigation";
+import { MobileTabBar } from "./components/MobileTabBar";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./hooks/useAuth";
 import { prefetch } from "./utils/prefetch";
@@ -101,7 +102,7 @@ const Shell = ({ children }: { children: ReactNode }) => {
     <div className="min-h-screen flex flex-wrap items-start">
       <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-2 bg-frame/95 px-3 py-2 backdrop-blur min-[840px]:hidden">
         <button type="button" onClick={() => setNavOpen(true)} aria-label="Ouvrir le menu" aria-expanded={navOpen} aria-controls="app-sidebar" className="icon-btn">
-          <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><path d="M4 7h16M4 12h10M4 17h16" /></svg>
         </button>
         <span className="font-display text-base font-bold tracking-tight text-ink">Tritou Notes</span>
         <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Rechercher" className="icon-btn">
@@ -119,7 +120,8 @@ const Shell = ({ children }: { children: ReactNode }) => {
       >
         <Navigation onSearch={() => { setNavOpen(false); setPaletteOpen(true); }} />
       </div>
-      <main className="paper flex-[999_1_560px] min-w-0 m-2.5 min-h-[calc(100vh-20px)] overflow-hidden">{children}</main>
+      <main className="paper flex-[999_1_560px] min-w-0 m-2.5 min-h-[calc(100vh-20px)] overflow-hidden max-[839px]:mb-[calc(72px+env(safe-area-inset-bottom))]">{children}</main>
+      <MobileTabBar onMenu={() => setNavOpen(true)} />
       {paletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette onClose={() => setPaletteOpen(false)} />

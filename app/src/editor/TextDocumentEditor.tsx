@@ -16,6 +16,8 @@ import { EditorBehaviors, insertBlocks } from "./behaviors";
 import { BlockHandle } from "./BlockHandle";
 import { AiSelectionResult } from "./AiSelection";
 import { AI_ACTIONS, type AiRequest } from "./aiActions";
+import { MobileToolbar } from "./MobileToolbar";
+import { isTouchDevice } from "../utils/device";
 import type { CollabConnection } from "./collab";
 import { CommentHighlights, commentHighlightsKey, type CommentAnchor } from "./commentHighlights";
 import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
@@ -196,6 +198,13 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
     const [dialog, setDialog] = useState<{ action: SlashAction | "files"; position: number; files?: File[] } | null>(null);
     const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
     const [aiRequest, setAiRequest] = useState<AiRequest | null>(null);
+    const [aiPicker, setAiPicker] = useState(false);
+    // Phones and tablets: a toolbar above the keyboard instead of the selection bubble.
+    const touch = useMemo(isTouchDevice, []);
+    const selectedText = () => {
+      const { from, to } = editor.state.selection;
+      return editor.state.doc.textBetween(from, to, "\n").trim();
+    };
     const polls = useRef(new Set<ReturnType<typeof setInterval>>());
     /** The Markdown last reported (or loaded), to tell real edits from normalisation. */
     const saved = useRef<string | null>(null);
@@ -398,7 +407,35 @@ export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocum
             onOpenPage(Number(id));
           }}
         >
-        {editable && <FormatBar editor={editor} onComment={comments ? (quote) => commentsRef.current?.onComment(quote) : undefined} onAi={canUseAi ? setAiRequest : undefined} />}
+        {editable && !touch && <FormatBar editor={editor} onComment={comments ? (quote) => commentsRef.current?.onComment(quote) : undefined} onAi={canUseAi ? setAiRequest : undefined} />}
+        {editable && touch && (
+          <MobileToolbar
+            editor={editor}
+            onComment={comments ? () => commentsRef.current?.onComment(selectedText()) : undefined}
+            onAi={canUseAi ? () => setAiPicker(true) : undefined}
+          />
+        )}
+        {aiPicker && (
+          <div role="dialog" aria-label="Actions IA" className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-1 rounded-t-3xl bg-paper p-3 pb-[calc(12px+env(safe-area-inset-bottom))] shadow-[0_-18px_50px_-12px_rgba(28,27,25,0.35)]">
+            <span className="eyebrow px-2 pb-1">✨ Actions IA sur la sélection</span>
+            {AI_ACTIONS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => {
+                  setAiPicker(false);
+                  const { from, to } = editor.state.selection;
+                  const text = editor.state.doc.textBetween(from, to, "\n\n").trim();
+                  if (text) setAiRequest({ ...item, text, from, to });
+                }}
+                className="cursor-pointer rounded-xl px-3 py-2.5 text-left text-[15px] text-ink active:bg-chip"
+              >
+                {item.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => setAiPicker(false)} className="btn-secondary mt-1">Annuler</button>
+          </div>
+        )}
         {aiRequest && <AiSelectionResult editor={editor} request={aiRequest} onClose={() => setAiRequest(null)} />}
         {editable && <BlockHandle editor={editor} />}
         <EditorContent editor={editor} />

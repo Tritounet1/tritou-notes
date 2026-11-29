@@ -36,6 +36,10 @@ flowchart TD
 | `/users`, `/user/:id` | Liste et édition des utilisateurs | Oui |
 | `/settings` | Mot de passe personnel ; configuration globale pour les administrateurs | Oui |
 
+## Mobile
+
+Sous 840 px, la barre latérale devient un tiroir. Une barre d’onglets en bas d’écran (`components/MobileTabBar.tsx`) donne Accueil, Aujourd’hui, une nouvelle page, l’Assistant et le menu ; elle tient compte de la zone sûre des iPhone. Sur un écran tactile (`pointer: coarse`), l’éditeur de texte n’affiche pas la bulle de mise en forme, que le menu du téléphone recouvre. Une barre d’outils se place alors juste au-dessus du clavier (`editor/MobileToolbar.tsx`, position calculée avec `visualViewport`) : blocs (« / »), titres, listes, indentation, gras, italique, code, actions IA, commentaire, annuler, rétablir et fermer le clavier. Pendant l’édition, la barre d’onglets s’efface (`body.editor-keyboard`).
+
 ## Thème clair et sombre
 
 Les couleurs sont des jetons Tailwind (`@theme` dans `app/src/index.css`), redéfinis sous `:root[data-theme="dark"]`. Le bouton à côté de la déconnexion fait défiler Système → Clair → Sombre ; le choix est enregistré sur l’appareil (`localStorage`, clé `theme`, `app/src/utils/theme.ts`). Un script dans `index.html` pose `data-theme` avant le premier affichage (pas de flash), et le thème « Système » suit les changements du réglage de l’OS. Les surfaces « encre » (cases cochées, boutons sombres) et les surfaces néon gardent un contraste fixe grâce à quelques règles dédiées.

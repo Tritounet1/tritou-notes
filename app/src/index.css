@@ -585,3 +585,14 @@ body.col-resizing {
   background: var(--color-coral-tint);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-coral) 35%, transparent);
 }
+
+/* Phones: the bottom tab bar steps aside while the editor's keyboard toolbar is shown, and the
+   page leaves room for that toolbar. */
+body.editor-keyboard .mobile-tabbar {
+  display: none;
+}
+@media (pointer: coarse) {
+  body.editor-keyboard .doc-editor {
+    padding-bottom: 64px;
+  }
+}
