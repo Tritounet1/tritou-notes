@@ -2,6 +2,38 @@
 
 Limites connues et pistes d'amélioration, à reprendre plus tard.
 
+## Améliorations prévues
+
+### To-do
+- [ ] **Tâches récurrentes** (chaque lundi, chaque mois) : recréer la tâche cochée avec l’échéance suivante.
+- [ ] **Saisie rapide en langage naturel** : « appeler le garage demain 18h !haute » remplit échéance et priorité.
+- [ ] **Cases des pages texte dans « Aujourd’hui »** (`- [ ]` avec une date), pas seulement les pages to-do.
+- [ ] **Vues Kanban (À faire / En cours / Fait) et calendrier** des listes et des bases de données.
+
+### Tableur
+- [ ] Plusieurs feuilles par tableur, cellules figées, tri d’une plage.
+- [ ] Mise en forme des cellules : gras, couleurs, format nombre / monnaie / date.
+- [ ] Graphique depuis une plage (réutiliser `HistoryChart`).
+- [ ] Grille plus grande que A1–Z50, ou extensible.
+
+### Bases de données
+- [ ] Relations entre bases, colonnes calculées (formules) et vues enregistrées multiples (une par filtre).
+- [ ] Une ligne qui s’ouvre comme une page (contenu libre sous les propriétés).
+
+### Général
+- [ ] **Partage d’une page avec une personne précise** (lecture ou édition), pas seulement public / privé.
+- [ ] **Notifications push** via la PWA (rappels et alertes même l’app fermée ; Web Push + VAPID).
+- [ ] **Mode hors ligne réel** : lire les pages déjà ouvertes sans réseau (cache des réponses de l’API dans le service worker ou IndexedDB).
+- [ ] **Raccourcis clavier globaux** et un panneau `?` qui les liste.
+
+## Limites des fonctionnalités récentes
+
+- [ ] **Recherche par le sens** : les vecteurs sont comparés en mémoire dans l’API (pas d’index vectoriel : PostgreSQL sans pgvector). Au-delà de quelques dizaines de milliers de passages, passer à pgvector. L’indexation (coût OpenRouter faible) n’est pas comptée dans les budgets des utilisateurs.
+- [ ] **Commentaires** : un fil retrouve son passage par le texte (première occurrence). Un passage répété ou réécrit perd son surlignage (le fil l’indique). Ancrage plus solide : marque dans le Markdown, ou position relative Yjs.
+- [ ] **Annuler une réponse de l’assistant** ne couvre que les pages (créées, modifiées, mises à la corbeille), pas les scrapers, planificateurs, alertes ni dossiers ; un déplacement de page n’est pas annulé.
+- [ ] **Création de scraper avec l’assistant** : non testée de bout en bout avec un vrai modèle (l’outil `inspect_page` l’est, sur une page réelle).
+- [ ] **Canaux de notification** : Slack et ntfy pourraient s’ajouter facilement (même modèle que Discord / webhook).
+
 ## Blocs planificateur dans les pages (`::scheduler[id]::`)
 
 - [ ] **Images scrapées chargées depuis les sites d'origine.**
