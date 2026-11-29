@@ -24,9 +24,3 @@ export function imageEndpoint(documentId: number, imageId: string) {
   if (!Number.isSafeInteger(documentId) || documentId <= 0 || !uuid.test(imageId)) throw new Error("Référence image invalide");
   return `/api/documents/${documentId}/images/${imageId}`;
 }
-export function insertImageBlocks(text: string, start: number, end: number, images: DocumentImageBlock[]) {
-  if (!images.length) return text;
-  const before = text.slice(0, start);
-  const after = text.slice(end);
-  return before + (before && !before.endsWith("\n") ? "\n" : "") + images.map(serializeDocumentImage).join("\n") + "\n" + after;
-}

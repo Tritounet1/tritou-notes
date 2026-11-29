@@ -1,0 +1,294 @@
+import { Placeholder } from "@tiptap/extensions";
+import { Selection } from "@tiptap/pm/state";
+import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../api";
+import { AiImageModal } from "../components/AiImageModal";
+import { ImageUploadModal } from "../components/ImageUploadModal";
+import type { SubPage } from "../components/SubPageBlock";
+import { serializeDocumentImage, type DocumentImageBlock } from "../utils/documentImages";
+import { jsonToMarkdownTable, templateToMarkdown } from "../utils/jsonToMarkdown";
+import { EditorBehaviors, insertBlocks } from "./behaviors";
+import { ScrapeDialog, SchedulerPickerDialog } from "./InsertDialogs";
+import { CodeFence, EmbedBlock, markdownExtensions } from "./markdownNodes";
+import { BlocksContext, type EditorBlocksContext } from "./blocksContext";
+import { CodeFenceView, EmbedBlockView } from "./nodeViews";
+import type { SlashAction } from "./slashCommands";
+import { SlashMenu } from "./SlashMenu";
+
+// The editor of text pages: what you type is shown formatted right away (Notion-like), and the
+// page is still stored as Markdown. "/" opens the block menu; selecting text shows a format bar.
+
+export interface TextDocumentEditorHandle {
+  focusStart: () => void;
+  focusEnd: () => void;
+}
+
+interface TextDocumentEditorProps {
+  documentId: number;
+  /** Initial content; the editor is remounted (key) when the page is reloaded. */
+  markdown: string;
+  editable: boolean;
+  canUseAi: boolean;
+  subPages: SubPage[];
+  onChange: (markdown: string) => void;
+  /** Creates a sub-page and returns its id (null on failure, reported by the page). */
+  onCreateSubPage: () => Promise<number | null>;
+  onOpenPage: (id: number) => void;
+}
+
+const SCRAPE_POLL_MS = 3000;
+const SCRAPE_MAX_POLLS = 60; // 3 minutes
+
+/** Finds the paragraph whose text is exactly `text`. */
+const findParagraph = (editor: Editor, text: string) => {
+  let found: { from: number; to: number } | null = null;
+  editor.state.doc.descendants((node, position) => {
+    if (found) return false;
+    if (node.type.name === "paragraph" && node.textContent === text) found = { from: position, to: position + node.nodeSize };
+    return !found;
+  });
+  return found as { from: number; to: number } | null;
+};
+
+const FormatButton = ({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode }) => (
+  <button
+    type="button"
+    aria-label={label}
+    title={label}
+    aria-pressed={active}
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={onClick}
+    className={`flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg px-2 text-[13px] transition ${active ? "bg-white/15 text-neon" : "text-white hover:bg-white/10"}`}
+  >
+    {children}
+  </button>
+);
+
+const FormatBar = ({ editor }: { editor: Editor }) => {
+  const [linkDraft, setLinkDraft] = useState<string | null>(null);
+  const setLink = () => {
+    const href = (linkDraft ?? "").trim();
+    const chain = editor.chain().focus().extendMarkRange("link");
+    if (href) chain.setLink({ href: /^[a-z][a-z0-9+.-]*:/i.test(href) ? href : `https://${href}` }).run();
+    else chain.unsetLink().run();
+    setLinkDraft(null);
+  };
+  return (
+    <BubbleMenu
+      editor={editor}
+      options={{ placement: "top", offset: 8 }}
+      shouldShow={({ editor: current, state }) => current.isEditable && !state.selection.empty && !current.isActive("codeFence") && !current.isActive("embedBlock")}
+      className="flex items-center gap-0.5 rounded-xl bg-ink p-1 shadow-[0_12px_30px_-10px_rgba(28,27,25,0.5)]"
+    >
+      {linkDraft !== null ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setLink();
+          }}
+          className="flex items-center gap-1"
+        >
+          <input
+            autoFocus
+            value={linkDraft}
+            onChange={(event) => setLinkDraft(event.target.value)}
+            onKeyDown={(event) => event.key === "Escape" && setLinkDraft(null)}
+            placeholder="https://…"
+            aria-label="Adresse du lien"
+            className="h-8 w-56 rounded-lg bg-white/10 px-2 text-[13px] text-white outline-none placeholder:text-white/50"
+          />
+          <FormatButton label="Valider le lien" active={false} onClick={setLink}>OK</FormatButton>
+        </form>
+      ) : (
+        <>
+          <FormatButton label="Gras (⌘B)" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><b>B</b></FormatButton>
+          <FormatButton label="Italique (⌘I)" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><i className="font-serif">I</i></FormatButton>
+          <FormatButton label="Barré (⌘⇧S)" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><s>S</s></FormatButton>
+          <FormatButton label="Code (⌘E)" active={editor.isActive("code")} onClick={() => editor.chain().focus().toggleCode().run()}><span className="font-mono">{"</>"}</span></FormatButton>
+          <FormatButton label="Lien" active={editor.isActive("link")} onClick={() => setLinkDraft(editor.getAttributes("link").href ?? "")}>
+            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+          </FormatButton>
+          <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
+          <FormatButton label="Titre 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>H1</FormatButton>
+          <FormatButton label="Titre 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>H2</FormatButton>
+          <FormatButton label="Liste de tâches" active={editor.isActive("taskList")} onClick={() => editor.chain().focus().toggleTaskList().run()}>☐</FormatButton>
+        </>
+      )}
+    </BubbleMenu>
+  );
+};
+
+export const TextDocumentEditor = forwardRef<TextDocumentEditorHandle, TextDocumentEditorProps>(
+  ({ documentId, markdown, editable, canUseAi, subPages, onChange, onCreateSubPage, onOpenPage }, ref) => {
+    const [dialog, setDialog] = useState<{ action: SlashAction | "files"; position: number; files?: File[] } | null>(null);
+    const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
+    const polls = useRef(new Set<ReturnType<typeof setInterval>>());
+    /** The Markdown last reported (or loaded), to tell real edits from normalisation. */
+    const saved = useRef<string | null>(null);
+
+    // Handlers read by the extensions at each use (they are created once with the editor).
+    const live = useRef({ canUseAi, onChange, onCreateSubPage, onOpenPage, open: (action: SlashAction, position: number) => setDialog({ action, position }) });
+
+    const editor = useEditor({
+      editable,
+      immediatelyRender: true,
+      content: markdown,
+      contentType: "markdown",
+      extensions: [
+        ...markdownExtensions().map((extension) =>
+          extension === EmbedBlock
+            ? EmbedBlock.extend({ addNodeView: () => ReactNodeViewRenderer(EmbedBlockView) })
+            : extension === CodeFence
+              ? CodeFence.extend({ addNodeView: () => ReactNodeViewRenderer(CodeFenceView) })
+              : extension,
+        ),
+        Placeholder.configure({
+          placeholder: ({ node, editor: current }) => {
+            if (node.type.name === "heading") return `Titre ${node.attrs.level}`;
+            return current.isEmpty ? "Commencez à écrire, ou tapez « / » pour insérer un bloc…" : "Tapez « / » pour les commandes…";
+          },
+        }),
+        SlashMenu.configure({
+          getContext: () => ({ actions: { open: (action, position) => live.current.open(action, position) }, can: () => live.current.canUseAi }),
+        }),
+        EditorBehaviors.configure({
+          getContext: () => ({
+            onLinkBlock: (id) => setPendingLinkId(id),
+            onImageFiles: (files, position) => setDialog({ action: "files", position, files }),
+          }),
+        }),
+      ],
+      editorProps: { attributes: { class: "doc-editor", "aria-label": "Contenu du document" } },
+      onCreate: ({ editor: current }) => {
+        saved.current ??= current.getMarkdown().trimEnd();
+      },
+      // Only real edits are reported: opening a page (normalisation, the empty line kept at the
+      // end) must not save it, and read-only pages never do.
+      onUpdate: ({ editor: current }) => {
+        if (!current.isEditable) return;
+        const next = current.getMarkdown();
+        // Changes made while the editor is created (before onCreate) come from normalisation.
+        if (saved.current === null || next.trimEnd() === saved.current) {
+          saved.current = next.trimEnd();
+          return;
+        }
+        saved.current = next.trimEnd();
+        live.current.onChange(next);
+      },
+    });
+
+    useEffect(() => {
+      editor.setEditable(editable);
+    }, [editor, editable]);
+
+    useEffect(() => {
+      const running = polls.current;
+      return () => running.forEach(clearInterval);
+    }, []);
+
+    // Synchronous (unlike commands.focus): keys typed right after Enter in the title land here.
+    useImperativeHandle(ref, () => {
+      const focusAt = (atEnd: boolean) => {
+        const { state, view } = editor;
+        view.dispatch(state.tr.setSelection(atEnd ? Selection.atEnd(state.doc) : Selection.atStart(state.doc)).scrollIntoView());
+        view.focus();
+      };
+      return { focusStart: () => focusAt(false), focusEnd: () => focusAt(true) };
+    }, [editor]);
+
+    const context = useMemo<EditorBlocksContext>(() => ({ documentId, subPages, pendingLinkId, onLinkOpened: () => setPendingLinkId(null) }), [documentId, subPages, pendingLinkId]);
+
+    const embed = (source: string) => ({ type: "embedBlock", attrs: { source } });
+
+    const insertImages = (images: DocumentImageBlock[]) => {
+      if (!dialog) return;
+      // The upload dialog may insert in several batches: the next ones go after these.
+      const after = insertBlocks(editor, dialog.position, images.map((image) => embed(serializeDocumentImage(image))));
+      setDialog((current) => (current ? { ...current, position: after } : current));
+    };
+
+    const createSubPage = async (position: number) => {
+      const id = await live.current.onCreateSubPage();
+      if (id === null) return;
+      insertBlocks(editor, position, [embed(`::page[${id}]::`)]);
+      live.current.onOpenPage(id);
+    };
+
+    const scrape = async (url: string, position: number) => {
+      setDialog(null);
+      const placeholder = `⏳ Scraping de ${url} en cours…`;
+      insertBlocks(editor, position, [{ type: "paragraph", content: [{ type: "text", text: placeholder }] }]);
+      const finish = (replacement: string) => {
+        const range = findParagraph(editor, placeholder);
+        if (range && !editor.isDestroyed) editor.chain().insertContentAt(range, replacement, { contentType: "markdown" }).run();
+      };
+      try {
+        const created = await apiFetch("/api/instance-scrape", { method: "POST", body: JSON.stringify({ url }) });
+        if (!created.ok) throw new Error();
+        const { id: instanceId } = await created.json();
+        let count = 0;
+        const timer = setInterval(async () => {
+          count += 1;
+          const stop = (replacement: string) => {
+            clearInterval(timer);
+            polls.current.delete(timer);
+            finish(replacement);
+          };
+          try {
+            const res = await apiFetch(`/api/instance-scrape/${instanceId}`);
+            if (!res.ok) throw new Error();
+            const data = await res.json();
+            if (data.status === "FINISHED") {
+              const template = data.scraper?.display_template;
+              stop(template?.length ? templateToMarkdown(data.response, template) : jsonToMarkdownTable(data.response));
+            } else if (data.status === "ERROR") stop(`**Erreur de scraping** : impossible de scraper ${url}`);
+            else if (count >= SCRAPE_MAX_POLLS) stop(`**Scraping trop long** : le résultat de ${url} sera visible dans Instances.`);
+          } catch {
+            stop("**Erreur** : le scraping a échoué");
+          }
+        }, SCRAPE_POLL_MS);
+        polls.current.add(timer);
+      } catch {
+        finish("**Erreur** : impossible de lancer le scraping");
+      }
+    };
+
+    useEffect(() => {
+      live.current = {
+        canUseAi, onChange, onCreateSubPage, onOpenPage,
+        // The sub-page flow needs no dialog: it starts as soon as it is chosen.
+        open: (action, position) => (action === "page" ? void createSubPage(position) : setDialog({ action, position })),
+      };
+    });
+
+    const closeDialog = () => {
+      setDialog(null);
+      editor.commands.focus();
+    };
+
+    return (
+      <BlocksContext.Provider value={context}>
+        {editable && <FormatBar editor={editor} />}
+        <EditorContent editor={editor} />
+
+        {dialog?.action === "planificateur" && (
+          <SchedulerPickerDialog
+            onClose={closeDialog}
+            onPick={(id) => {
+              insertBlocks(editor, dialog.position, [embed(`::scheduler[${id}]::`)]);
+              setDialog(null);
+            }}
+          />
+        )}
+        {dialog?.action === "scrape" && <ScrapeDialog onClose={closeDialog} onScrape={(url) => void scrape(url, dialog.position)} />}
+        {(dialog?.action === "image" || dialog?.action === "files") && (
+          <ImageUploadModal documentId={documentId} initialFiles={dialog.files ?? []} onInsert={insertImages} onClose={closeDialog} />
+        )}
+        {dialog?.action === "image-ia" && <AiImageModal documentId={documentId} onInsert={insertImages} onClose={closeDialog} />}
+      </BlocksContext.Provider>
+    );
+  },
+);
+TextDocumentEditor.displayName = "TextDocumentEditor";

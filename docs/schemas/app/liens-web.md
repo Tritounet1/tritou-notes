@@ -2,7 +2,7 @@
 
 ## Choix de l’affichage
 
-Dans un document texte, coller un lien HTTP/HTTPS sur une ligne vide ouvre un menu ancré au lien. Un lien saisi au clavier propose le même menu avec Entrée ou à la fin de l’édition. Un lien au milieu d’une phrase reste du Markdown normal.
+Dans un document texte, coller un lien HTTP/HTTPS sur une ligne vide ouvre un menu ancré au lien. Un lien saisi au clavier, seul sur sa ligne, propose le même menu quand on appuie sur Entrée. Un lien au milieu d’une phrase reste du Markdown normal.
 
 | Mode | Affichage |
 | --- | --- |
@@ -16,7 +16,7 @@ Le menu reste accessible pour changer de mode ou supprimer le bloc. Les lecteurs
 
 ```mermaid
 sequenceDiagram
-    participant UI as DocumentPage
+    participant UI as TextDocumentEditor
     participant Block as WebLinkBlock
     participant API as API Express
     participant Web as Site distant
@@ -41,4 +41,4 @@ Les URL dans les blocs de code restent littérales. Les liens `watch`, `youtu.be
 
 L’API refuse les schémas autres que HTTP/HTTPS, les identifiants dans l’URL, les ports non standards et les adresses locales ou privées. Elle fixe l’adresse DNS vérifiée lors de la connexion, revalide les redirections et limite le délai et la taille des réponses.
 
-Sources : [bloc web](../../../app/src/components/WebLinkBlock.tsx), [format des liens](../../../app/src/utils/webLinks.ts), [segmentation](../../../app/src/utils/documentSegments.ts), [route API](../../../api/src/routes/linkPreviewRoutes.ts), [récupération des métadonnées](../../../api/src/utils/linkPreview.ts), [format officiel du lecteur YouTube](https://developers.google.com/youtube/player_parameters).
+Sources : [bloc web](../../../app/src/components/WebLinkBlock.tsx), [format des liens](../../../app/src/utils/webLinks.ts), [blocs de l’éditeur](../../../app/src/editor/markdownNodes.ts), [collage et Entrée](../../../app/src/editor/behaviors.ts), [route API](../../../api/src/routes/linkPreviewRoutes.ts), [récupération des métadonnées](../../../api/src/utils/linkPreview.ts), [format officiel du lecteur YouTube](https://developers.google.com/youtube/player_parameters).

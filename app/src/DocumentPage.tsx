@@ -1,33 +1,18 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog } from "./components/Dialog";
-import { HistoryDialog } from "./components/HistoryDialog";
-import Markdown from "react-markdown";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import remarkGfm from "remark-gfm";
-import { AiChat } from "./components/AiChat";
-import { AiImageModal } from "./components/AiImageModal";
-import { ImageBlock } from "./components/ImageBlock";
-import { ImageUploadModal } from "./components/ImageUploadModal";
-import { insertImageBlocks, serializeDocumentImage, type DocumentImageBlock } from "./utils/documentImages";
 import { apiFetch } from "./api";
-import { slashCommands } from "./commands";
-import { SchedulerBlock } from "./components/SchedulerBlock";
-import { SubPageBlock } from "./components/SubPageBlock";
+import { AiChat } from "./components/AiChat";
+import { HistoryDialog } from "./components/HistoryDialog";
 import { MovePageModal, type PageLocation } from "./components/MovePageModal";
 import { SpreadsheetEditor } from "./components/SpreadsheetEditor";
+import { SubPageBlock, type SubPage } from "./components/SubPageBlock";
 import { TodoEditor } from "./components/TodoEditor";
+import type { TextDocumentEditorHandle } from "./editor/TextDocumentEditor";
 import { useAuth } from "./hooks/useAuth";
+import { useConfirm } from "./hooks/useConfirm";
 import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
-import { jsonToMarkdownTable, templateToMarkdown } from "./utils/jsonToMarkdown";
 import { docTypeStyles } from "./utils/docTypes";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
-import { caretTop, scrollParent, sourceOffsetFromPoint } from "./utils/caretFromClick";
-
-import { CodeBlock } from "./components/CodeBlock";
-import { WebLinkBlock } from "./components/WebLinkBlock";
-import { insertPastedWebLink, webUrlOnLine, serializeWebLink, type WebLink } from "./utils/webLinks";
-import { codeValue, convertStandaloneLinks, keepBlocksOnOwnLine, normalizeSegments, parseSegments, segmentGlobalOffset, segmentsToText, updateCodeSegment, type Segment } from "./utils/documentSegments";
-import { useConfirm } from "./hooks/useConfirm";
 
 const docTypeIcons = {
   TEXT: <><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
@@ -35,73 +20,10 @@ const docTypeIcons = {
   TODO: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></>,
 };
 
-// Short glyphs shown in the slash command menu tiles.
-const commandGlyphs: Record<string, string> = {
-  page: "¶", image: "▣", "image-ia": "✦", planificateur: "↻", scrape: "↯", date: "31", time: "◷",
-  divider: "—", code: "{}", quote: "“", list: "•", checkbox: "[ ]",
-};
+const NO_SUB_PAGES: SubPage[] = [];
 
-
-// Markdown component map, defined once: a new object on each render would make React
-// unmount and remount every rendered segment on each keystroke.
-const mdComponents = {
-  input: ({ checked }: { checked?: boolean }) => (
-    <span
-      role="checkbox"
-      aria-checked={!!checked}
-      aria-readonly="true"
-      data-checked={checked ? "true" : undefined}
-      className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] ${checked ? "bg-ink text-neon" : "border-[1.5px] border-stone"}`}
-    >
-      {checked && <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}
-    </span>
-  ),
-  h1: ({ children }: { children?: React.ReactNode }) => <h1 className="font-display text-[32px] leading-tight font-bold tracking-[-0.03em] text-ink mt-8 mb-3 first:mt-0">{children}</h1>,
-  h2: ({ children }: { children?: React.ReactNode }) => <h2 className="font-display text-[26px] leading-tight font-bold tracking-[-0.02em] text-ink mt-7 mb-3 first:mt-0">{children}</h2>,
-  h3: ({ children }: { children?: React.ReactNode }) => <h3 className="font-display text-xl font-semibold tracking-[-0.01em] text-ink mt-6 mb-2 first:mt-0">{children}</h3>,
-  p: ({ children }: { children?: React.ReactNode }) => <p className="text-ink-2 mb-4">{children}</p>,
-  ul: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-    <ul className={`mb-4 text-ink-2 flex flex-col gap-1.5 ${className?.includes("contains-task-list") ? "list-none" : "list-disc pl-6 marker:text-muted"}`}>{children}</ul>
-  ),
-  ol: ({ children }: { children?: React.ReactNode }) => <ol className="list-decimal pl-6 mb-4 text-ink-2 flex flex-col gap-1.5 marker:text-muted marker:font-mono marker:text-sm">{children}</ol>,
-  li: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-    <li className={className?.includes("task-list-item") ? "flex items-center gap-2.5 has-[[data-checked]]:text-muted has-[[data-checked]]:line-through" : "pl-1"}>{children}</li>
-  ),
-  blockquote: ({ children }: { children?: React.ReactNode }) => (
-    <blockquote className="my-4 rounded-xl bg-paper-soft px-[18px] py-3.5 font-display text-xl leading-[1.4] font-medium text-ink [&_p]:mb-0 [&_p]:text-ink">{children}</blockquote>
-  ),
-  code: ({ className, children }: { className?: string; children?: React.ReactNode }) => {
-    const isBlock = className?.includes("language-");
-    return isBlock ? (
-      <pre className="my-4 overflow-x-auto rounded-[14px] bg-code px-5 py-4 text-code-ink">
-        <code className="font-mono text-[13px] leading-[1.7]">{children}</code>
-      </pre>
-    ) : (
-      <code className="rounded-md bg-chip px-1.5 py-0.5 font-mono text-[0.85em] text-ink">{children}</code>
-    );
-  },
-  pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a href={href} className="text-indigo-ink underline decoration-indigo-soft underline-offset-4 hover:decoration-indigo" target="_blank" rel="noopener noreferrer">{children}</a>
-  ),
-  hr: () => <hr className="my-6 border-line-soft" />,
-  strong: ({ children }: { children?: React.ReactNode }) => <strong className="font-semibold text-ink">{children}</strong>,
-  em: ({ children }: { children?: React.ReactNode }) => <em className="italic">{children}</em>,
-  table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="my-4 overflow-x-auto rounded-2xl border border-line-strong"><table className="w-full border-collapse text-[13px] leading-snug">{children}</table></div>
-  ),
-  th: ({ children }: { children?: React.ReactNode }) => <th className="px-3.5 py-2 text-left text-xs font-medium text-muted">{children}</th>,
-  td: ({ children }: { children?: React.ReactNode }) => <td className="border-t border-line-soft px-3.5 py-2 text-ink-2">{children}</td>,
-};
-
-const remarkPlugins = [remarkGfm];
-
-/** One rendered text segment; skipped by React while its content is unchanged. */
-const MarkdownSegment = memo(({ content }: { content: string }) => (
-  <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>
-    {content}
-  </Markdown>
-));
+// The rich text editor (TipTap) is only loaded for text pages.
+const TextDocumentEditor = lazy(() => import("./editor/TextDocumentEditor").then((module) => ({ default: module.TextDocumentEditor })));
 
 export const DocumentPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -109,70 +31,17 @@ export const DocumentPage = () => {
   const [confirm, confirmDialog] = useConfirm();
   const { isAuthenticated, hasPermission } = useAuth();
   const {
-    document, setDocument, title, setTitle, text, setText, isPublic, latestRef,
+    document, setDocument, title, setTitle, text, setText, isPublic,
     loading, error, saving, loadedVersion, conflict, actionError, setActionError,
     saveDocument, debouncedSave,
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
   } = useDocumentPersistence(id);
-  const [focusCodeIndex, setFocusCodeIndex] = useState<number | null>(null);
-  const [showImageModal, setShowImageModal] = useState(false);
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
-  const imageInsertRef = useRef({ start: 0, end: 0, source: "" });
-  const [pendingLinkId, setPendingLinkId] = useState<string | null>(null);
-
+  const editorRef = useRef<TextDocumentEditorHandle>(null);
   const [showMoveModal, setShowMoveModal] = useState(false);
-
   const [showHistory, setShowHistory] = useState(false);
-
-  const [editingSegmentIndex, setEditingSegmentIndex] = useState<number | null>(null);
-  const textareaRefs = useRef<Map<number, HTMLTextAreaElement | null>>(new Map());
-
-  // Slash commands state
-  const [showCommands, setShowCommands] = useState(false);
-  const [commandSearch, setCommandSearch] = useState("");
-  const [commandStartPos, setCommandStartPos] = useState(0);
-  const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
-  const commandMenuRef = useRef<HTMLDivElement>(null);
-
-  // Scheduler modal state
-  const [showSchedulerModal, setShowSchedulerModal] = useState(false);
-  const [schedulerList, setSchedulerList] = useState<{ id: number; title: string; status: string }[]>([]);
-  const [schedulerListLoading, setSchedulerListLoading] = useState(false);
-  const [schedulerListError, setSchedulerListError] = useState(false);
-  const schedulerInsertRef = useRef<{ segIndex: number; cursorPos: number } | null>(null);
-
   const [showAiChat, setShowAiChat] = useState(false);
-  const [showAiImageModal, setShowAiImageModal] = useState(false);
-
-  // Scrape modal state
-  const [showScrapeModal, setShowScrapeModal] = useState(false);
-  const [scrapeUrl, setScrapeUrl] = useState("");
-  const [scrapeLoading, setScrapeLoading] = useState(false);
-  // Polling of a /scrape in progress: stopped when it ends or when the page unmounts.
-  const scrapePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const stopScrapePolling = () => {
-    if (scrapePollRef.current) clearInterval(scrapePollRef.current);
-    scrapePollRef.current = null;
-  };
-  useEffect(() => () => {
-    if (scrapePollRef.current) clearInterval(scrapePollRef.current);
-  }, []);
-  const [scrapeError, setScrapeError] = useState("");
-  const scrapeInsertPosRef = useRef<number>(0);
 
   const handleOpenHistory = () => setShowHistory(true);
-
-  // Auto-resize active segment textarea
-  useEffect(() => {
-    if (editingSegmentIndex !== null) {
-      const el = textareaRefs.current.get(editingSegmentIndex);
-      if (el) {
-        el.style.height = "auto";
-        el.style.height = el.scrollHeight + "px";
-      }
-    }
-  }, [text, editingSegmentIndex]);
-
 
   const handleTitleChange = (newTitle: string) => {
     setTitle(newTitle);
@@ -184,13 +53,9 @@ export const DocumentPage = () => {
     debouncedSave(title, newText, isPublic);
   };
 
-  /**
-   * Creates a sub-page and opens it. For text pages a `::page[id]::` block is
-   * inserted on its own line at `offset` of `baseText`; the save goes through the
-   * debounce so it replaces any pending one and is flushed when this page unmounts.
-   */
-  const createSubPage = async (offset: number | null, baseText: string) => {
-    if (!document) return;
+  /** Creates a sub-page of this one (the editor inserts its block and opens it). */
+  const createChildPage = async (): Promise<number | null> => {
+    if (!document) return null;
     try {
       const response = await apiFetch("/api/documents", {
         method: "POST",
@@ -198,17 +63,11 @@ export const DocumentPage = () => {
       });
       if (!response.ok) throw new Error("Impossible de créer la sous-page");
       const child = await response.json();
-      if (offset !== null && document.type === "TEXT") {
-        const before = baseText.slice(0, offset);
-        const after = baseText.slice(offset);
-        const nextText = `${before}${before && !before.endsWith("\n") ? "\n" : ""}::page[${child.id}]::${after.startsWith("\n") ? "" : "\n"}${after}`;
-        setText(nextText);
-        debouncedSave(title, nextText, isPublic);
-      }
       notifyDocumentsChanged();
-      navigate(`/document/${child.id}`);
+      return child.id;
     } catch (err) {
       setActionError({ message: err instanceof Error ? err.message : "Impossible de créer la sous-page", retrySave: false });
+      return null;
     }
   };
 
@@ -216,371 +75,6 @@ export const DocumentPage = () => {
     setDocument((previous) => (previous ? { ...previous, ...location } : previous));
     setShowMoveModal(false);
     notifyDocumentsChanged();
-  };
-
-  /**
-   * Switches a text segment to its Markdown editor. `offset` places the caret where the
-   * user clicked; `clickY` keeps that line under the pointer although the raw Markdown
-   * is laid out differently from the rendered text.
-   */
-  const handleStartEditing = (segIndex: number, atEnd = false, { offset, clickY }: { offset?: number | null; clickY?: number } = {}) => {
-    setEditingSegmentIndex(segIndex);
-    setTimeout(() => {
-      const textarea = textareaRefs.current.get(segIndex);
-      if (!textarea) return;
-      textarea.focus({ preventScroll: true });
-      const position = offset ?? (atEnd ? textarea.value.length : null);
-      if (position === null) return;
-      textarea.setSelectionRange(position, position);
-      if (clickY === undefined) return;
-      textarea.style.height = "auto";
-      textarea.style.height = `${textarea.scrollHeight}px`;
-      const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 24;
-      const caretY = textarea.getBoundingClientRect().top + caretTop(textarea, position) + lineHeight / 2;
-      scrollParent(textarea).scrollBy({ top: caretY - clickY });
-    }, 0);
-  };
-
-  const handleDocumentBackgroundClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || document?.type !== "TEXT" || !isAuthenticated || !hasPermission("modifyDocument")) return;
-    const segs = normalizeSegments(parseSegments(text));
-    handleStartEditing(segs.length - 1, true);
-  };
-
-  const handleStopEditing = () => {
-    if (!showCommands && !showSchedulerModal && !showImageModal) {
-      const converted = convertStandaloneLinks(text);
-      if (converted.ids.length) {
-        handleTextChange(converted.text);
-        setPendingLinkId(converted.ids[0]);
-      }
-      setEditingSegmentIndex(null);
-    }
-  };
-
-  const handleLinkPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>, segIndex: number) => {
-    const textarea = event.currentTarget;
-    const inserted = insertPastedWebLink(textarea.value, textarea.selectionStart, textarea.selectionEnd, event.clipboardData.getData("text/plain"));
-    if (!inserted) return;
-    event.preventDefault();
-    const segs = normalizeSegments(parseSegments(text));
-    const offset = segmentGlobalOffset(segs, segIndex);
-    const segment = segs[segIndex];
-    if (!segment || segment.type !== "text") return;
-    const end = offset + segment.content.length;
-    const prefix = offset > 0 && text[offset - 1] !== "\n" ? "\n" : "";
-    const suffix = end < text.length && text[end] !== "\n" && !inserted.text.endsWith("\n") ? "\n" : "";
-    const updated = segs.map((segment, index) => index === segIndex ? { type: "text" as const, content: prefix + inserted.text + suffix } : segment);
-    handleTextChange(segmentsToText(updated));
-    setEditingSegmentIndex(null);
-    setShowCommands(false);
-    setPendingLinkId(inserted.data.id);
-  };
-
-  const openImageUpload = (files: File[] = [], start = text.length, end = start, source = text) => {
-    if (!isAuthenticated || !hasPermission("modifyDocument") || document?.type !== "TEXT") return;
-    imageInsertRef.current = { start, end, source };
-    setImageFiles(files);
-    setShowImageModal(true);
-    setShowCommands(false);
-    setEditingSegmentIndex(null);
-  };
-
-  const handleInsertImages = (images: DocumentImageBlock[]) => {
-    const insertion = imageInsertRef.current;
-    // Background scraping may have changed the text while uploading. Preserve it.
-    const start = insertion.source === text ? insertion.start : text.length;
-    const end = insertion.source === text ? insertion.end : text.length;
-    const next = insertImageBlocks(text, start, end, images);
-    const position = next.length - (text.length - end);
-    imageInsertRef.current = { start: position, end: position, source: next };
-    handleTextChange(next);
-  };
-
-  const handleImageChange = (data: DocumentImageBlock) => {
-    const updated = parseSegments(text).map(segment => segment.type === "image" && segment.data.id === data.id
-      ? { ...segment, data, source: serializeDocumentImage(data) } : segment);
-    handleTextChange(segmentsToText(updated));
-  };
-
-  const handleWebLinkChange = (data: WebLink) => {
-    setText(current => {
-      const updated = parseSegments(current).map(segment => segment.type === "link" && segment.data.id === data.id
-        ? { ...segment, data, source: serializeWebLink(data) } : segment);
-      const newText = segmentsToText(updated);
-      debouncedSave(title, newText, isPublic);
-      return newText;
-    });
-    setPendingLinkId(null);
-  };
-
-  const fetchSchedulerList = async () => {
-    setSchedulerListLoading(true);
-    setSchedulerListError(false);
-    try {
-      const res = await apiFetch("/api/scraping-schedulers");
-      if (!res.ok) throw new Error(`schedulers ${res.status}`);
-      setSchedulerList(await res.json());
-    } catch {
-      setSchedulerListError(true);
-    } finally {
-      setSchedulerListLoading(false);
-    }
-  };
-
-  const handleSelectScheduler = (schedulerId: number) => {
-    const ref = schedulerInsertRef.current;
-    if (!ref) return;
-    const segs = normalizeSegments(parseSegments(text));
-    const activeSeg = segs[ref.segIndex];
-    if (!activeSeg || activeSeg.type !== "text") return;
-
-    const before = activeSeg.content.slice(0, ref.cursorPos);
-    const after = activeSeg.content.slice(ref.cursorPos);
-    const newSegs: Segment[] = [
-      ...segs.slice(0, ref.segIndex),
-      { type: "text", content: before },
-      { type: "scheduler", id: schedulerId },
-      { type: "text", content: after },
-      ...segs.slice(ref.segIndex + 1),
-    ];
-    const newText = segmentsToText(newSegs);
-    setText(newText);
-    debouncedSave(title, newText, isPublic);
-    setShowSchedulerModal(false);
-    setEditingSegmentIndex(null);
-    schedulerInsertRef.current = null;
-  };
-
-  const handleDeleteSegment = (segIndex: number) => {
-    const segs = normalizeSegments(parseSegments(text));
-    const newSegs = segs.filter((_, i) => i !== segIndex);
-    const newText = segmentsToText(newSegs);
-    handleTextChange(newText);
-  };
-
-  const SCRAPE_PLACEHOLDER = "\u23F3 Scraping en cours...";
-  const SCRAPE_POLL_MS = 3000;
-  const SCRAPE_MAX_POLLS = 60; // 3 minutes
-
-  /** Replaces the placeholder in the current text (not the text of when the scrape started) and saves. */
-  const finishScrape = (replacement: string) => {
-    stopScrapePolling();
-    const { title: currentTitle, text: currentText, isPublic: currentPublic } = latestRef.current;
-    const next = currentText.replace(SCRAPE_PLACEHOLDER, replacement);
-    setText(next);
-    debouncedSave(currentTitle, next, currentPublic);
-    setScrapeLoading(false);
-  };
-
-  const handleScrape = async () => {
-    const url = scrapeUrl.trim();
-    if (!url) return;
-    setScrapeLoading(true);
-    setScrapeError("");
-
-    // Insert placeholder at the saved cursor position
-    const insertPos = scrapeInsertPosRef.current;
-    const textWithPlaceholder = text.slice(0, insertPos) + SCRAPE_PLACEHOLDER + text.slice(insertPos);
-    setText(textWithPlaceholder);
-    debouncedSave(title, textWithPlaceholder, isPublic);
-    setShowScrapeModal(false);
-
-    try {
-      const createResponse = await apiFetch("/api/instance-scrape", {
-        method: "POST",
-        body: JSON.stringify({ url }),
-      });
-      if (!createResponse.ok) throw new Error("Erreur lors de la création du scrape");
-      const { id: instanceId } = await createResponse.json();
-
-      let polls = 0;
-      stopScrapePolling();
-      scrapePollRef.current = setInterval(async () => {
-        polls += 1;
-        try {
-          const res = await apiFetch(`/api/instance-scrape/${instanceId}`);
-          if (!res.ok) throw new Error("Erreur lors du suivi du scrape");
-          const data = await res.json();
-          if (data.status === "FINISHED") {
-            const tmpl = data.scraper?.display_template;
-            finishScrape(tmpl && tmpl.length > 0 ? templateToMarkdown(data.response, tmpl) : jsonToMarkdownTable(data.response));
-          } else if (data.status === "ERROR") {
-            finishScrape(`**Erreur de scraping** : impossible de scraper ${url}`);
-          } else if (polls >= SCRAPE_MAX_POLLS) {
-            finishScrape(`**Scraping trop long** : le résultat de ${url} sera visible dans Instances.`);
-          }
-        } catch {
-          finishScrape("**Erreur** : le scraping a échoué");
-        }
-      }, SCRAPE_POLL_MS);
-    } catch {
-      finishScrape("**Erreur** : impossible de lancer le scraping");
-    }
-  };
-
-  // Filter commands based on search
-  const filteredCommands = slashCommands.filter((cmd) =>
-    cmd.name.toLowerCase().startsWith(commandSearch.toLowerCase()) &&
-    (cmd.name !== "image-ia" || hasPermission("useAiChatBot")),
-  );
-
-  // Reset selected index when filtered commands change
-  useEffect(() => {
-    setSelectedCommandIndex(0);
-  }, [commandSearch]);
-
-  const executeCommand = (commandIndex: number) => {
-    const command = filteredCommands[commandIndex];
-    if (!command || editingSegmentIndex === null) return;
-
-    const segs = normalizeSegments(parseSegments(text));
-    const activeSeg = segs[editingSegmentIndex];
-    if (!activeSeg || activeSeg.type !== "text") return;
-
-    const el = textareaRefs.current.get(editingSegmentIndex);
-    const cursorPos = el?.selectionStart ?? activeSeg.content.length;
-    const result = command.execute(activeSeg.content, cursorPos, commandStartPos);
-
-    const newSegs = segs.map((s, i) =>
-      i === editingSegmentIndex ? { type: "text" as const, content: result.newText } : s
-    );
-    const newText = segmentsToText(newSegs);
-
-    if (command.name === "page") {
-      setShowCommands(false);
-      setCommandSearch("");
-      setEditingSegmentIndex(null);
-      void createSubPage(segmentGlobalOffset(segs, editingSegmentIndex) + result.newCursorPosition, newText);
-      return;
-    }
-
-    setText(newText);
-    debouncedSave(title, newText, isPublic);
-    setShowCommands(false);
-    setCommandSearch("");
-
-    if (command.name === "image-ia") {
-      const offset = segmentGlobalOffset(segs, editingSegmentIndex) + result.newCursorPosition;
-      imageInsertRef.current = { start: offset, end: offset, source: newText };
-      setEditingSegmentIndex(null);
-      setShowAiImageModal(true);
-      return;
-    }
-
-    if (command.name === "image") {
-      const offset = segmentGlobalOffset(segs, editingSegmentIndex) + result.newCursorPosition;
-      openImageUpload([], offset, offset, newText);
-      return;
-    }
-
-    if (command.name === "code") {
-      const insertedOffset = segmentGlobalOffset(segs, editingSegmentIndex) + commandStartPos;
-      const nextSegments = normalizeSegments(parseSegments(newText));
-      const codeIndex = nextSegments.findIndex((segment, index) =>
-        segment.type === "code" && segmentGlobalOffset(nextSegments, index) >= insertedOffset,
-      );
-      setEditingSegmentIndex(null);
-      setFocusCodeIndex(codeIndex >= 0 ? codeIndex : null);
-      return;
-    }
-
-    if (command.opensModal && command.name === "planificateur") {
-      schedulerInsertRef.current = { segIndex: editingSegmentIndex, cursorPos: result.newCursorPosition };
-      fetchSchedulerList();
-      setShowSchedulerModal(true);
-      return;
-    }
-
-    if (command.opensModal && command.name === "scrape") {
-      const globalOffset = segmentGlobalOffset(segs, editingSegmentIndex);
-      scrapeInsertPosRef.current = globalOffset + result.newCursorPosition;
-      setScrapeUrl("");
-      setScrapeError("");
-      setShowScrapeModal(true);
-      return;
-    }
-
-    setTimeout(() => {
-      const activeEl = textareaRefs.current.get(editingSegmentIndex);
-      if (activeEl) {
-        activeEl.selectionStart = result.newCursorPosition;
-        activeEl.selectionEnd = result.newCursorPosition;
-        activeEl.focus();
-      }
-    }, 0);
-  };
-
-  const handleSegmentChange = (segIndex: number, newContent: string) => {
-    const cursorPos = textareaRefs.current.get(segIndex)?.selectionStart ?? newContent.length;
-    const textBeforeCursor = newContent.slice(0, cursorPos);
-    const lastSlashIndex = textBeforeCursor.lastIndexOf("/");
-
-    if (lastSlashIndex !== -1) {
-      const textAfterSlash = textBeforeCursor.slice(lastSlashIndex + 1);
-      if (textAfterSlash.startsWith(" ")) {
-        setShowCommands(false);
-        setCommandSearch("");
-      } else if (
-        lastSlashIndex === 0 ||
-        newContent[lastSlashIndex - 1] === " " ||
-        newContent[lastSlashIndex - 1] === "\n"
-      ) {
-        if (!/\s/.test(textAfterSlash)) {
-          setShowCommands(true);
-          setCommandSearch(textAfterSlash);
-          setCommandStartPos(lastSlashIndex);
-        } else {
-          setShowCommands(false);
-          setCommandSearch("");
-        }
-      } else {
-        setShowCommands(false);
-        setCommandSearch("");
-      }
-    } else {
-      setShowCommands(false);
-      setCommandSearch("");
-    }
-
-    const segs = normalizeSegments(parseSegments(text));
-    // Keep code fences and link / image blocks on their own lines, without moving the caret.
-    const content = keepBlocksOnOwnLine(newContent, segs[segIndex - 1], segs[segIndex + 1]);
-    if (content !== newContent) {
-      const caret = cursorPos + (content.startsWith("\n") && !newContent.startsWith("\n") ? 1 : 0);
-      setTimeout(() => textareaRefs.current.get(segIndex)?.setSelectionRange(caret, caret), 0);
-    }
-    const newSegs = segs.map((s, i) =>
-      i === segIndex ? { type: "text" as const, content } : s
-    );
-    handleTextChange(segmentsToText(newSegs));
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!showCommands) {
-      if (e.key === "Enter" && webUrlOnLine(e.currentTarget.value, e.currentTarget.selectionStart)) {
-        e.preventDefault();
-        handleStopEditing();
-      }
-      return;
-    }
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedCommandIndex((prev) =>
-        prev < filteredCommands.length - 1 ? prev + 1 : prev,
-      );
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedCommandIndex((prev) => (prev > 0 ? prev - 1 : prev));
-    } else if (e.key === "Enter" && filteredCommands.length > 0) {
-      e.preventDefault();
-      executeCommand(selectedCommandIndex);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setShowCommands(false);
-      setCommandSearch("");
-    }
   };
 
   const handleDelete = async () => {
@@ -611,9 +105,6 @@ export const DocumentPage = () => {
     }
   };
 
-  // Parsed once per text change, not by every part of the render.
-  const segments = useMemo(() => normalizeSegments(parseSegments(text)), [text]);
-
   if (loading) {
     return <p className="py-24 text-center text-muted">Chargement…</p>;
   }
@@ -625,9 +116,9 @@ export const DocumentPage = () => {
   const typeStyle = docTypeStyles[document.type];
   const canModify = isAuthenticated && hasPermission("modifyDocument");
   const canUseAi = isAuthenticated && hasPermission("useAiChatBot");
+  const subPages = document.children ?? NO_SUB_PAGES;
 
 
-  const closeIcon = <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6 6 18" /></svg>;
   const sparkle = <path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" />;
 
   return (
@@ -636,12 +127,6 @@ export const DocumentPage = () => {
       {showMoveModal && (
         <MovePageModal documentId={document.id} currentParentId={document.parentId} currentFolderId={document.folderId} onMoved={handleMoved} onClose={() => setShowMoveModal(false)} />
       )}
-      {showAiImageModal && (
-        <AiImageModal documentId={document.id} onInsert={handleInsertImages} onClose={() => setShowAiImageModal(false)} />
-      )}
-      {showImageModal && <ImageUploadModal key={document.id} documentId={document.id} initialFiles={imageFiles}
-        onInsert={handleInsertImages} onClose={() => setShowImageModal(false)} />}
-
       <div className="min-w-0 flex-[999_1_540px] xl:h-full xl:overflow-y-auto">
         {isAuthenticated ? (
           <header className="flex flex-wrap items-center justify-between gap-2.5 py-2.5 pl-5 pr-4">
@@ -740,7 +225,7 @@ export const DocumentPage = () => {
 
         <div aria-hidden="true" className={`mx-3 h-[140px] rounded-[14px] sm:h-[180px] ${typeStyle.cover}`} />
 
-        <div onClick={handleDocumentBackgroundClick} className="mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
+        <div className="mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
           <span aria-hidden="true" className="relative -mt-9 flex h-[72px] w-[72px] -rotate-6 items-center justify-center rounded-[20px] bg-ink text-neon shadow-[0_0_0_5px_var(--color-paper)]">
             <svg className="h-[34px] w-[34px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">{docTypeIcons[document.type]}</svg>
           </span>
@@ -750,6 +235,13 @@ export const DocumentPage = () => {
               type="text"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}
+              onKeyDown={(e) => {
+                // Like Notion: Enter or ↓ in the title continues in the page.
+                if ((e.key === "Enter" || e.key === "ArrowDown") && document.type === "TEXT") {
+                  e.preventDefault();
+                  editorRef.current?.focusStart();
+                }
+              }}
               placeholder="Sans titre"
               aria-label="Titre du document"
               className="w-full bg-transparent font-display text-[36px] leading-[1.05] font-bold tracking-[-0.03em] text-ink outline-none placeholder:text-line-strong sm:text-[46px]"
@@ -776,149 +268,21 @@ export const DocumentPage = () => {
           )}
 
           {document.type === "TEXT" && (
-            // TEXT document — segmented renderer (text + scheduler blocks)
-            <div onClick={handleDocumentBackgroundClick} className={`flex min-h-[50vh] flex-col pb-20 text-base leading-[1.7] text-ink-2 ${canModify ? "cursor-text" : ""}`}>
-              {(() => {
-                const canEdit = canModify;
-                const segs = segments;
-
-                return segs.map((seg, segIndex) => {
-                  if (seg.type === "scheduler") {
-                    return (
-                      <SchedulerBlock
-                        key={`sched-${seg.id}-${segIndex}`}
-                        schedulerId={seg.id}
-                        onDelete={canEdit ? () => handleDeleteSegment(segIndex) : undefined}
-                      />
-                    );
-                  }
-
-                  if (seg.type === "page") {
-                    return (
-                      <SubPageBlock
-                        key={`page-${seg.id}-${segIndex}`}
-                        page={document.children?.find((child) => child.id === seg.id)}
-                        onDelete={canEdit ? () => handleDeleteSegment(segIndex) : undefined}
-                      />
-                    );
-                  }
-
-                  if (seg.type === "image") {
-                    return <ImageBlock key={seg.data.id} documentId={document.id} data={seg.data} readOnly={!canEdit}
-                      onChange={handleImageChange} onDelete={canEdit ? () => handleDeleteSegment(segIndex) : undefined} />;
-                  }
-
-                  if (seg.type === "link") {
-                    return <WebLinkBlock key={seg.data.id} data={seg.data} readOnly={!canEdit} initialOpen={pendingLinkId === seg.data.id}
-                      onChange={handleWebLinkChange} onDelete={canEdit ? () => handleDeleteSegment(segIndex) : undefined} />;
-                  }
-
-                  if (seg.type === "code") {
-                    return (
-                      <CodeBlock
-                        key={`code-${segIndex}`}
-                        value={codeValue(seg)}
-                        language={seg.language}
-                        readOnly={!canEdit}
-                        autoFocus={focusCodeIndex === segIndex}
-                        onFocus={() => setFocusCodeIndex(null)}
-                        onChange={canEdit ? (value, language) => {
-                          const updated = segs.map((segment, index) => index === segIndex ? updateCodeSegment(seg, value, language) : segment);
-                          handleTextChange(segmentsToText(updated));
-                        } : undefined}
-                        onDelete={canEdit ? () => handleDeleteSegment(segIndex) : undefined}
-                      />
-                    );
-                  }
-
-                  const isEditingThis = canEdit && editingSegmentIndex === segIndex;
-                  const isOnlySegment = segs.length === 1;
-                  const isLastSegment = segIndex === segs.length - 1;
-
-                  return (
-                    <div key={`text-${segIndex}`} className={isLastSegment ? "flex grow flex-col" : undefined}>
-                      {isEditingThis ? (
-                        <div className={`relative ${isLastSegment ? "flex grow flex-col" : ""}`}>
-                          <textarea
-                            ref={el => { textareaRefs.current.set(segIndex, el); }}
-                            value={seg.content}
-                            onChange={e => handleSegmentChange(segIndex, e.target.value)}
-                            onPaste={event => handleLinkPaste(event, segIndex)}
-                            onKeyDown={handleKeyDown}
-                            onBlur={handleStopEditing}
-                            placeholder={isOnlySegment
-                              ? "Commencez à écrire en Markdown… (tapez / pour les commandes)"
-                              : "Tapez ici… (/ pour les commandes)"}
-                            aria-label="Contenu du document"
-                            className={`w-full min-h-[50px] resize-none overflow-hidden border-none bg-transparent font-mono text-sm leading-[1.7] text-ink outline-none placeholder:text-muted/60 caret-indigo ${isLastSegment ? "grow" : ""}`}
-                          />
-                          {showCommands && filteredCommands.length > 0 && (
-                            <div
-                              ref={commandMenuRef}
-                              role="listbox"
-                              aria-label="Commandes"
-                              className="absolute left-0 top-8 z-50 w-80 max-w-full rounded-[14px] bg-paper p-1.5 leading-[1.3] shadow-[0_18px_50px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]"
-                            >
-                              <p className="eyebrow px-2.5 pt-1.5 pb-1">Blocs</p>
-                              <div className="max-h-80 overflow-y-auto">
-                                {filteredCommands.map((cmd, index) => (
-                                  <button
-                                    key={cmd.name}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={index === selectedCommandIndex}
-                                    onMouseDown={e => { e.preventDefault(); executeCommand(index); }}
-                                    className={`flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-2 py-1.5 text-left transition ${
-                                      index === selectedCommandIndex ? "bg-indigo-tint" : "hover:bg-paper-soft"
-                                    }`}
-                                  >
-                                    <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] border border-line bg-chip font-mono text-[13px] font-semibold text-ink-2">
-                                      {commandGlyphs[cmd.name] ?? "/"}
-                                    </span>
-                                    <span className="flex min-w-0 flex-col gap-px">
-                                      <span className="text-sm font-medium text-ink">/{cmd.name}</span>
-                                      <span className="truncate text-xs text-muted">{cmd.description}</span>
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div
-                          onClick={canEdit ? event => {
-                            // Let links open, and let a drag-selection stay a selection (to copy text).
-                            if ((event.target as HTMLElement).closest("a")) return;
-                            const selection = window.getSelection();
-                            if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
-                            const onBackground = event.target === event.currentTarget;
-                            handleStartEditing(segIndex, onBackground, {
-                              offset: onBackground ? null : sourceOffsetFromPoint(event.currentTarget, event.clientX, event.clientY, seg.content),
-                              clickY: event.clientY,
-                            });
-                          } : undefined}
-                          tabIndex={canEdit ? 0 : undefined}
-                          onKeyDown={canEdit ? event => {
-                            if (event.target === event.currentTarget && event.key === "Enter") {
-                              event.preventDefault();
-                              handleStartEditing(segIndex, true);
-                            }
-                          } : undefined}
-                          // A group, not a button: the rendered text may contain links.
-                          role={canEdit ? "group" : undefined}
-                          aria-label={canEdit ? "Texte du document (Entrée pour le modifier)" : undefined}
-                          className={`rounded-md outline-none focus-visible:ring-2 focus-visible:ring-indigo-soft ${canEdit ? "cursor-text" : ""} ${isLastSegment ? "grow" : ""} ${seg.content ? "" : "min-h-[40px]"}`}
-                        >
-                          {seg.content ? (
-                            <MarkdownSegment content={seg.content} />
-                          ) : null}
-                        </div>
-                      )}
-                    </div>
-                  );
-                });
-              })()}
+            <div className="pb-20">
+              <Suspense fallback={<p className="text-muted">Chargement de l’éditeur…</p>}>
+                <TextDocumentEditor
+                  key={`${document.id}-${loadedVersion}`}
+                  ref={editorRef}
+                  documentId={document.id}
+                  markdown={text}
+                  editable={canModify}
+                  canUseAi={canUseAi}
+                  subPages={subPages}
+                  onChange={handleTextChange}
+                  onCreateSubPage={createChildPage}
+                  onOpenPage={(pageId) => navigate(`/document/${pageId}`)}
+                />
+              </Suspense>
             </div>
           )}
         </div>
@@ -931,7 +295,7 @@ export const DocumentPage = () => {
 
         {(() => {
           // Text pages show embedded sub-pages as blocks; list the others here.
-          const embedded = new Set(document.type === "TEXT" ? segments.flatMap((seg) => (seg.type === "page" ? [seg.id] : [])) : []);
+          const embedded = new Set(document.type === "TEXT" ? [...text.matchAll(/^::page\[(\d+)\]::/gm)].map((match) => Number(match[1])) : []);
           const loose = (document.children ?? []).filter((child) => !embedded.has(child.id));
           if (!loose.length) return null;
           return (
@@ -946,7 +310,7 @@ export const DocumentPage = () => {
         {document.type === "TEXT" && (
           <div
             aria-hidden="true"
-            onClick={canModify ? () => handleStartEditing(segments.length - 1, true) : undefined}
+            onClick={canModify ? () => editorRef.current?.focusEnd() : undefined}
             className={`h-[45vh] ${canModify ? "cursor-text" : ""}`}
           />
         )}
@@ -962,102 +326,6 @@ export const DocumentPage = () => {
             onDocumentsChanged={(ids) => ids.includes(document.id) && handleExternalChange()}
           />
         </aside>
-      )}
-
-      {/* Scheduler picker modal */}
-      {showSchedulerModal && (
-        <Dialog onClose={() => setShowSchedulerModal(false)} className="modal max-w-md p-6" labelledBy="scheduler-modal-title">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="scheduler-modal-title" className="section-title">Lier un planificateur</h2>
-              <button type="button" onClick={() => setShowSchedulerModal(false)} aria-label="Fermer" className="icon-btn">
-                {closeIcon}
-              </button>
-            </div>
-
-            {schedulerListLoading ? (
-              <p className="py-6 text-center text-sm text-muted">Chargement…</p>
-            ) : schedulerListError ? (
-              <p role="alert" className="py-6 text-center text-sm text-danger-ink">
-                Impossible de charger les planificateurs (accès aux pages Scrapers requis ?).
-              </p>
-            ) : schedulerList.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted">Aucun planificateur disponible.</p>
-            ) : (
-              <div className="flex max-h-72 flex-col gap-2 overflow-y-auto">
-                {schedulerList.map(s => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => handleSelectScheduler(s.id)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-indigo-soft hover:bg-indigo-tint"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-ink">{s.title}</span>
-                      <span className="mt-0.5 block font-mono text-xs text-muted">#{s.id}</span>
-                    </span>
-                    <span className={`pill shrink-0 ${
-                      s.status === "ACTIVATE"
-                        ? "bg-neon-tint text-neon-ink"
-                        : s.status === "RUNNING"
-                          ? "bg-indigo-tint text-indigo-ink"
-                          : "bg-chip text-ink-2"
-                    }`}>
-                      {s.status === "ACTIVATE" ? "Actif" : s.status === "RUNNING" ? "En cours" : "Inactif"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-5 flex justify-end">
-              <button type="button" onClick={() => setShowSchedulerModal(false)} className="btn-secondary">
-                Annuler
-              </button>
-            </div>
-        </Dialog>
-      )}
-
-      {/* Scrape Modal */}
-      {showScrapeModal && (
-        <Dialog onClose={() => setShowScrapeModal(false)} className="modal max-w-md p-6" labelledBy="scrape-modal-title">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="scrape-modal-title" className="section-title">Scraper une URL</h2>
-              <button type="button" onClick={() => setShowScrapeModal(false)} aria-label="Fermer" className="icon-btn">
-                {closeIcon}
-              </button>
-            </div>
-
-            <label className="label mb-4">
-              URL
-              <input
-                type="url"
-                value={scrapeUrl}
-                onChange={(e) => setScrapeUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleScrape();
-                  }
-                }}
-                placeholder="https://example.com/page"
-                className="input font-mono"
-                autoFocus
-              />
-            </label>
-
-            {scrapeError && (
-              <p className="mb-4 text-sm text-danger-ink">{scrapeError}</p>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowScrapeModal(false)} className="btn-secondary">
-                Annuler
-              </button>
-              <button type="button" onClick={handleScrape} disabled={!scrapeUrl.trim() || scrapeLoading} className="btn-primary">
-                Scraper
-              </button>
-            </div>
-        </Dialog>
       )}
 
       {showHistory && id && <HistoryDialog documentId={id} onClose={() => setShowHistory(false)} />}

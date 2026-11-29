@@ -52,23 +52,3 @@ export function youtubeVideo(url: string): { id: string; embed: string; image: s
   }
   return { id, embed: embed.href, image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
 }
-
-export function webUrlOnLine(text: string, cursor: number): string | null {
-  const start = text.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
-  const nextLine = text.indexOf("\n", cursor);
-  const line = text.slice(start, nextLine === -1 ? text.length : nextLine).trim();
-  return isWebUrl(line) ? line : null;
-}
-
-export function insertPastedWebLink(text: string, start: number, end: number, pasted: string): { text: string; data: WebLink } | null {
-  const url = pasted.trim();
-  if (!isWebUrl(url)) return null;
-  const before = text.slice(0, start);
-  const after = text.slice(end);
-  if (before.slice(before.lastIndexOf("\n") + 1).trim() || after.split("\n")[0].trim()) return null;
-  const data: WebLink = { id: crypto.randomUUID(), url, mode: "url" };
-  return {
-    text: before.slice(0, before.lastIndexOf("\n") + 1) + serializeWebLink(data) + after.replace(/^[ \t]*/, ""),
-    data,
-  };
-}

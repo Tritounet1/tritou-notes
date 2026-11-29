@@ -1,0 +1,109 @@
+import { NodeViewWrapper, type Editor, type NodeViewProps } from "@tiptap/react";
+import { useContext } from "react";
+import { CodeBlock } from "../components/CodeBlock";
+import { ImageBlock } from "../components/ImageBlock";
+import { SchedulerBlock } from "../components/SchedulerBlock";
+import { SubPageBlock } from "../components/SubPageBlock";
+import { WebLinkBlock } from "../components/WebLinkBlock";
+import { parseDocumentImage, serializeDocumentImage } from "../utils/documentImages";
+import { parseWebLink, serializeWebLink } from "../utils/webLinks";
+import { BlocksContext } from "./blocksContext";
+import { embedKind } from "./markdownNodes";
+
+// React views of the app blocks inside the editor: the same components as before, now edited
+// in place. They are atoms: ProseMirror moves, selects and deletes them as a whole.
+
+/** Resumes writing on the line after a block (a paragraph is added when there is none). */
+const focusAfter = (editor: Editor, getPos: NodeViewProps["getPos"], size: number) => {
+  const position = getPos();
+  if (typeof position !== "number") return;
+  const after = position + size;
+  if (editor.state.doc.nodeAt(after)?.type.name !== "paragraph") editor.commands.insertContentAt(after, { type: "paragraph" });
+  editor.commands.setTextSelection(after + 1);
+  // Synchronous focus: the next key typed must not land in the block.
+  editor.view.focus();
+};
+
+export const EmbedBlockView = ({ node, editor, updateAttributes, deleteNode, selected, getPos }: NodeViewProps) => {
+  const context = useContext(BlocksContext);
+  const source = String(node.attrs.source ?? "");
+  const kind = embedKind(source);
+  const editable = editor.isEditable;
+  const onDelete = editable ? deleteNode : undefined;
+
+  let content: React.ReactNode = null;
+  if (kind === "scheduler") {
+    content = <SchedulerBlock schedulerId={Number(source.match(/\d+/)?.[0])} onDelete={onDelete} />;
+  } else if (kind === "page") {
+    const id = Number(source.match(/\d+/)?.[0]);
+    content = <SubPageBlock page={context.subPages.find((child) => child.id === id)} onDelete={onDelete} />;
+  } else if (kind === "link") {
+    const data = parseWebLink(source)!;
+    content = (
+      <WebLinkBlock
+        data={data}
+        readOnly={!editable}
+        initialOpen={context.pendingLinkId === data.id}
+        onChange={(next) => {
+          updateAttributes({ source: serializeWebLink(next) });
+          // The display was chosen (just after pasting the URL): go on writing below.
+          if (context.pendingLinkId === next.id) focusAfter(editor, getPos, node.nodeSize);
+          context.onLinkOpened();
+        }}
+        onDelete={onDelete}
+      />
+    );
+  } else if (kind === "image") {
+    const data = parseDocumentImage(source)!;
+    content = (
+      <ImageBlock
+        documentId={context.documentId}
+        data={data}
+        readOnly={!editable}
+        onChange={(next) => updateAttributes({ source: serializeDocumentImage(next) })}
+        onDelete={onDelete}
+      />
+    );
+  }
+
+  return (
+    <NodeViewWrapper
+      className={`embed-block ${selected && editable ? "is-selected" : ""}`}
+      contentEditable={false}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        // Escape in a block's menu (after it closed) goes back to writing below the block.
+        if (event.key === "Escape" && editable) focusAfter(editor, getPos, node.nodeSize);
+      }}
+    >
+      {content}
+    </NodeViewWrapper>
+  );
+};
+
+export const CodeFenceView = ({ node, editor, updateAttributes, deleteNode, getPos }: NodeViewProps) => {
+  const editable = editor.isEditable;
+  /** Escape (or Mod-Enter) leaves the code block and resumes writing below it. */
+  const leave = () => focusAfter(editor, getPos, node.nodeSize);
+  return (
+    <NodeViewWrapper
+      className="code-fence"
+      contentEditable={false}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
+          event.preventDefault();
+          leave();
+        }
+      }}
+    >
+      <CodeBlock
+        value={String(node.attrs.code ?? "")}
+        language={String(node.attrs.language ?? "")}
+        readOnly={!editable}
+        autoFocus={Boolean(node.attrs.focus)}
+        onFocus={() => node.attrs.focus && updateAttributes({ focus: false })}
+        onChange={editable ? (code, language) => updateAttributes({ code, language }) : undefined}
+        onDelete={editable ? deleteNode : undefined}
+      />
+    </NodeViewWrapper>
+  );
+};
