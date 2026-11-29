@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
-import { deleteDocumentTree } from "../services/documentService";
+import { ACTIVE, trashDocumentTree } from "../services/documentService";
 import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { DocumentConflictError, reviseDocument } from "../utils/documentRevision";
 import { folderChain, resolveFolder } from "../utils/folderTree";
@@ -46,6 +46,7 @@ export const getDocuments = async (
   try {
     // The page list (sidebar, dashboard, palette) never needs the content: no text.
     const documents = await prisma.document.findMany({
+      where: ACTIVE,
       select: { id: true, title: true, type: true, public: true, parentId: true, folderId: true, authorId: true, lastEditorId: true, created_at: true, last_update: true },
       orderBy: { id: "asc" },
     });
@@ -62,11 +63,7 @@ export const getDocumentById = async (
 ) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const document = await prisma.document.findUnique({
-      where: {
-        id: id,
-      },
-    });
+    const document = await prisma.document.findFirst({ where: { id, ...ACTIVE } });
     if (!document) {
       res.status(404).json({ message: "Document introuvable" });
       return;
@@ -76,7 +73,7 @@ export const getDocumentById = async (
     const [ancestors, children] = await Promise.all([
       ancestorsOf(document.parentId),
       prisma.document.findMany({
-        where: { parentId: id },
+        where: { parentId: id, ...ACTIVE },
         select: { id: true, title: true, type: true, public: true },
         orderBy: { created_at: "asc" },
       }),
@@ -129,8 +126,9 @@ export const deleteDocument = async (
 ) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { deleted: deletedDocument } = await deleteDocumentTree(id);
-    res.json(deletedDocument);
+    // Deleting puts the page and its sub-pages in the trash (restorable for 30 days).
+    const { page, subtree } = await trashDocumentTree(id);
+    res.json({ ...page, trashed: subtree.length });
   } catch (error) {
     next(error);
   }

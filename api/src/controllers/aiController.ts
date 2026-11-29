@@ -78,7 +78,7 @@ export const createConversation = async (req: Request, res: Response, next: Next
   try {
     const documentId = req.body?.documentId == null ? null : Number(req.body.documentId);
     if (documentId !== null) {
-      const page = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true } });
+      const page = await prisma.document.findFirst({ where: { id: documentId, deleted_at: null }, select: { id: true } });
       if (!page) throw httpError("Page introuvable", 404);
     }
     const conversation = await prisma.conversation.create({
@@ -211,7 +211,7 @@ export const generateImage = async (req: Request, res: Response, next: NextFunct
   try {
     const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
     const documentId = Number(req.body?.documentId);
-    const page = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true, type: true } });
+    const page = await prisma.document.findFirst({ where: { id: documentId, deleted_at: null }, select: { id: true, type: true } });
     if (!page) throw httpError("Page introuvable", 404);
     if (!prompt) throw httpError("Décris l’image à générer.");
     if (page.type !== "TEXT") throw httpError("Les images sont réservées aux pages texte.");

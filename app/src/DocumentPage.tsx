@@ -82,13 +82,13 @@ export const DocumentPage = () => {
   const handleDelete = async () => {
     const subPages = document?.children?.length ?? 0;
     const ok = await confirm({
-      title: subPages ? "Supprimer la page et ses sous-pages ?" : "Supprimer cette page ?",
+      title: subPages ? "Mettre la page et ses sous-pages à la corbeille ?" : "Mettre cette page à la corbeille ?",
       message: subPages ? (
         <>
-          « {title || "Sans titre"} » et ses {subPages} sous-page{subPages > 1 ? "s" : ""} (ainsi que leurs propres sous-pages) seront supprimées avec leur historique. Cette action est définitive.
+          « {title || "Sans titre"} » et ses {subPages} sous-page{subPages > 1 ? "s" : ""} (avec leurs propres sous-pages) iront dans la corbeille. Vous pourrez les restaurer pendant 30 jours.
         </>
       ) : (
-        <>« {title || "Sans titre"} » et son historique seront supprimés. Cette action est définitive.</>
+        <>« {title || "Sans titre"} » ira dans la corbeille. Vous pourrez la restaurer pendant 30 jours.</>
       ),
     });
     if (!ok) return;

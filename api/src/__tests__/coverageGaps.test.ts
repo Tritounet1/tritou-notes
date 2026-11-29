@@ -126,6 +126,7 @@ describe("document controller edge cases", () => {
   it("lists children and the folder path of a root page", async () => {
     useFolders([{ id: 4, name: "Perso", parentId: null }]);
     db.document.findUnique.mockResolvedValue({ id: 1, title: "Root", parentId: null, folderId: 4, public: true });
+    db.document.findFirst.mockResolvedValue({ id: 1, title: "Root", parentId: null, folderId: 4, public: true });
     db.document.findMany.mockResolvedValue([{ id: 5, title: "Public", type: "TEXT", public: true }, { id: 6, title: "Private", type: "EXCEL", public: false }]);
     const signedIn = await call(documents.getDocumentById, {}, { params: { id: "1" } });
     expect(signedIn.json.mock.calls[0][0]).toMatchObject({

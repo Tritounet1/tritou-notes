@@ -82,7 +82,9 @@ const TOOL_LABELS: Record<string, string> = {
   create_folder: "Création d’un dossier",
   update_folder: "Mise à jour du dossier",
   delete_folder: "Suppression du dossier",
-  delete_page: "Suppression de la page",
+  delete_page: "Mise à la corbeille",
+  list_trash: "Lecture de la corbeille",
+  restore_page: "Restauration de la page",
   list_users: "Lecture des utilisateurs",
   update_user_permissions: "Mise à jour des permissions",
 };

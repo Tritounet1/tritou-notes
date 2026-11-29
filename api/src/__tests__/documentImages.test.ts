@@ -17,7 +17,7 @@ function uploadContext(id = "12", file: unknown = { originalname: "photo.png", b
 }
 beforeEach(() => {
   vi.resetAllMocks(); resetDatabase();
-  db.document.findUnique.mockResolvedValue({ id: 12, type: "TEXT" });
+  db.document.findFirst.mockResolvedValue({ id: 12, type: "TEXT" });
   db.documentImage.create.mockImplementation(async ({ data }) => data);
   db.documentImage.findUnique.mockResolvedValue(image);
   storage.prepare.mockResolvedValue({ data: Buffer.from("webp"), width: 8, height: 4, mimeType: "image/webp" });
@@ -41,13 +41,13 @@ describe("document image uploads", () => {
     expect(db.documentImage.create).not.toHaveBeenCalled();
   });
   it("returns 404 for a missing document", async () => {
-    db.document.findUnique.mockResolvedValue(null);
+    db.document.findFirst.mockResolvedValue(null);
     const ctx = uploadContext(); await uploadDocumentImage(ctx.req, ctx.res, ctx.next);
     expect(ctx.status).toHaveBeenCalledWith(404);
     expect(storage.prepare).not.toHaveBeenCalled();
   });
   it.each(["TODO", "EXCEL"])("rejects uploads to %s documents", async type => {
-    db.document.findUnique.mockResolvedValue({ id: 12, type });
+    db.document.findFirst.mockResolvedValue({ id: 12, type });
     const ctx = uploadContext(); await uploadDocumentImage(ctx.req, ctx.res, ctx.next);
     expect(ctx.status).toHaveBeenCalledWith(400);
     expect(storage.store).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe("document image uploads", () => {
     db.userPermissions.findUnique.mockResolvedValue({ modifyDocument: false });
     const ctx = await dispatch(documentRoutes, "POST", "/12/images", { user: { id: 7, role: "USER" } });
     expect(ctx.status).toHaveBeenCalledWith(403);
-    expect(db.document.findUnique).not.toHaveBeenCalled();
+    expect(db.document.findFirst).not.toHaveBeenCalled();
     expect(storage.store).not.toHaveBeenCalled();
   });
 });

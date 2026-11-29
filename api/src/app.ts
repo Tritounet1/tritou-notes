@@ -23,6 +23,7 @@ import mcpRoutes from "./mcp/http";
 import linkPreviewRoutes from "./routes/linkPreviewRoutes";
 import userPermissionsRoutes from "./routes/userPermissionsRoutes";
 import userRoutes from "./routes/userRoutes";
+import trashRoutes from "./routes/trashRoutes";
 
 const app = express();
 app.disable("x-powered-by");
@@ -82,6 +83,7 @@ app.use(authHandler);
 // Routes with connection needed
 app.use("/api/documents", documentRoutes);
 app.use("/api/folders", folderRoutes);
+app.use("/api/trash", trashRoutes);
 app.use("/api/document-histories", documentHistoryRoutes);
 app.use("/api/scrapers", scraperRoutes);
 app.use("/api/instance-scrape", instanceScrapeRoutes);

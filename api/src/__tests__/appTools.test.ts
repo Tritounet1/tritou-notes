@@ -143,11 +143,11 @@ describe("scrapers and instances", () => {
 
 describe("workspace", () => {
   it("deletes a page with its sub-pages", async () => {
-    db.document.findUnique.mockResolvedValue({ id: 10, title: "Vieux" });
+    db.document.findFirst.mockResolvedValue({ id: 10, title: "Vieux" });
     db.document.findMany.mockResolvedValueOnce([{ id: 11 }]).mockResolvedValueOnce([]);
     const ctx = admin();
-    expect(await run("delete_page", { id: 10 }, ctx)).toMatchObject({ ok: true, summary: "Page supprimée : « Vieux » (+ 1 sous-page)" });
-    expect(db.document.delete).toHaveBeenCalledWith({ where: { id: 10 } });
+    expect(await run("delete_page", { id: 10 }, ctx)).toMatchObject({ ok: true, summary: "Page mise à la corbeille : « Vieux » (+ 1 sous-page)" });
+    expect(db.document.delete).not.toHaveBeenCalled();
     expect([...ctx.changed]).toEqual([10, 11]);
   });
 

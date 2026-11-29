@@ -1,5 +1,5 @@
 import { prisma } from "../config/prismaClient";
-import { deleteDocumentTree } from "../services/documentService";
+import { listTrash, restoreDocumentTree, trashDocumentTree } from "../services/documentService";
 import { deleteFolderKeepingContent, resolveFolder, resolveFolderParent } from "../utils/folderTree";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type PermissionKey, type Tool } from "./toolKit";
 
@@ -97,18 +97,47 @@ export const workspaceTools: Record<string, Tool> = {
     definition: {
       name: "delete_page",
       description:
-        "Supprime DÉFINITIVEMENT une page avec toutes ses sous-pages, leur historique et leurs images (non annulable). " +
+        "Met une page à la corbeille avec ses sous-pages : elles disparaissent de l’espace et sont restaurables pendant 30 jours (restore_page), puis supprimées définitivement. " +
         "Uniquement si l’utilisateur l’a explicitement demandé ; nomme la page et ses sous-pages avant de le faire.",
       parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     },
     run: async ({ id }, ctx) => {
       requirePermission(ctx, "deleteDocument");
-      const page = await prisma.document.findUnique({ where: { id: positiveInt(id, "page") }, select: { id: true, title: true } });
-      if (!page) throw new ToolError(`La page ${id} n’existe pas.`);
-      const { subtree } = await deleteDocumentTree(page.id);
+      const { page, subtree } = await trashDocumentTree(positiveInt(id, "page")).catch(() => {
+        throw new ToolError(`La page ${id} n’existe pas.`);
+      });
       subtree.forEach((pageId) => ctx.changed.add(pageId));
       const extra = subtree.length - 1;
-      return { output: { ok: true, deletedPages: subtree }, summary: `Page supprimée : ${label(page.title)}${extra ? ` (+ ${count(extra, "sous-page")})` : ""}` };
+      return { output: { ok: true, trashedPages: subtree, restorableDays: 30 }, summary: `Page mise à la corbeille : ${label(page.title)}${extra ? ` (+ ${count(extra, "sous-page")})` : ""}` };
+    },
+  },
+
+  list_trash: {
+    definition: {
+      name: "list_trash",
+      description: "Liste les pages de la corbeille (id, titre, date de suppression, sous-pages, date de suppression définitive).",
+      parameters: { type: "object", properties: {} },
+    },
+    run: async (_args, ctx) => {
+      requirePermission(ctx, "deleteDocument");
+      const trash = await listTrash();
+      return { output: trash, summary: `Corbeille : ${count(trash.length, "page")}` };
+    },
+  },
+
+  restore_page: {
+    definition: {
+      name: "restore_page",
+      description: "Restaure une page de la corbeille avec ses sous-pages (à sa place, ou à la racine si sa page parente n’existe plus).",
+      parameters: { type: "object", properties: { id: { type: "integer", description: "Id de la page dans la corbeille (list_trash)" } }, required: ["id"] },
+    },
+    run: async ({ id }, ctx) => {
+      requirePermission(ctx, "deleteDocument");
+      const { page, restored, movedToRoot } = await restoreDocumentTree(positiveInt(id, "page")).catch(() => {
+        throw new ToolError(`La page ${id} n’est pas dans la corbeille.`);
+      });
+      ctx.changed.add(page.id);
+      return { output: { ok: true, restored, movedToRoot }, summary: `Page restaurée : ${label(page.title)}${movedToRoot ? " (à la racine)" : ""}` };
     },
   },
 

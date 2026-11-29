@@ -14,8 +14,8 @@ const MAX_READ_CHARS = 60_000;
 const pageId = (value: unknown) => positiveInt(value, "page");
 
 const findPage = async (value: unknown) => {
-  const page = await prisma.document.findUnique({ where: { id: pageId(value) } });
-  if (!page) throw new ToolError(`La page ${value} n’existe pas.`);
+  const page = await prisma.document.findFirst({ where: { id: pageId(value), deleted_at: null } });
+  if (!page) throw new ToolError(`La page ${value} n’existe pas (ou est dans la corbeille).`);
   return page;
 };
 
@@ -76,7 +76,7 @@ const pageTools: Record<string, Tool> = {
     },
     run: async ({ query }) => {
       const pages = await prisma.document.findMany({
-        where: typeof query === "string" && query.trim() ? { title: { contains: query.trim(), mode: "insensitive" } } : undefined,
+        where: { deleted_at: null, ...(typeof query === "string" && query.trim() && { title: { contains: query.trim(), mode: "insensitive" as const } }) },
         select: { id: true, title: true, type: true, parentId: true, folderId: true, last_update: true },
         orderBy: { last_update: "desc" },
         take: 200,
@@ -95,6 +95,7 @@ const pageTools: Record<string, Tool> = {
       const needle = string(query, "query").trim();
       const pages = await prisma.document.findMany({
         where: {
+          deleted_at: null,
           OR: [
             { title: { contains: needle, mode: "insensitive" } },
             { text: { contains: needle, mode: "insensitive" } },
@@ -121,7 +122,7 @@ const pageTools: Record<string, Tool> = {
       const page = await findPage(id);
       const [ancestors, children] = await Promise.all([
         ancestorsOf(page.parentId),
-        prisma.document.findMany({ where: { parentId: page.id }, select: { id: true, title: true, type: true } }),
+        prisma.document.findMany({ where: { parentId: page.id, deleted_at: null }, select: { id: true, title: true, type: true } }),
       ]);
       if (page.type !== "TEXT") {
         // Structured pages are returned parsed, so the model never edits raw JSON.
@@ -192,7 +193,7 @@ const pageTools: Record<string, Tool> = {
       });
       ctx.changed.add(page.id);
       if (parent !== null && can(ctx, "modifyDocument")) {
-        const parentPage = await prisma.document.findUnique({ where: { id: parent } });
+        const parentPage = await prisma.document.findFirst({ where: { id: parent, deleted_at: null } });
         if (parentPage?.type === "TEXT") {
           const separator = parentPage.text && !parentPage.text.endsWith("\n") ? "\n" : "";
           await reviseDocument(parent, ctx.userId, { text: `${parentPage.text}${separator}::page[${page.id}]::\n` }, { expectedLastUpdate: parentPage.last_update });

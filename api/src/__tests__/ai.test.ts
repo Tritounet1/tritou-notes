@@ -114,7 +114,7 @@ describe("tools", () => {
   const page = { id: 3, title: "Notes", type: "TEXT", text: "Intro\nAncien paragraphe\nFin", parentId: null, public: false };
 
   it("edits a unique passage and records a history entry", async () => {
-    db.document.findUnique.mockResolvedValue(page);
+    db.document.findFirst.mockResolvedValue(page);
     db.document.findFirst.mockResolvedValue(page);
     const context = ctx();
     const result = await runTool("edit_page", JSON.stringify({ id: 3, old_text: "Ancien paragraphe", new_text: "Nouveau $& paragraphe" }), context);
@@ -126,17 +126,17 @@ describe("tools", () => {
   });
 
   it("returns recoverable errors instead of throwing", async () => {
-    db.document.findUnique.mockResolvedValue(page);
+    db.document.findFirst.mockResolvedValue(page);
     expect(await runTool("edit_page", JSON.stringify({ id: 3, old_text: "absent", new_text: "x" }), ctx())).toMatchObject({ ok: false });
     expect(await runTool("edit_page", "{not json", ctx())).toMatchObject({ ok: false, summary: "Échec de edit_page : arguments invalides" });
     expect(await runTool("nope", "{}", ctx())).toMatchObject({ ok: false });
-    db.document.findUnique.mockResolvedValue({ ...page, type: "EXCEL" });
+    db.document.findFirst.mockResolvedValue({ ...page, type: "EXCEL" });
     expect(await runTool("append_to_page", JSON.stringify({ id: 3, text: "x" }), ctx())).toMatchObject({ ok: false });
     expect(db.document.update).not.toHaveBeenCalled();
   });
 
   it("enforces the user's permissions", async () => {
-    db.document.findUnique.mockResolvedValue(page);
+    db.document.findFirst.mockResolvedValue(page);
     const readOnly = ctx({ isAdmin: false, permissions: { modifyDocument: false, createDocument: false } as ToolContext["permissions"] });
     expect(await runTool("append_to_page", JSON.stringify({ id: 3, text: "x" }), readOnly)).toMatchObject({ ok: false });
     expect(await runTool("create_page", JSON.stringify({ title: "Nouvelle" }), readOnly)).toMatchObject({ ok: false });
@@ -145,7 +145,7 @@ describe("tools", () => {
   });
 
   it("creates a sub-page and links it from a text parent", async () => {
-    db.document.findUnique.mockResolvedValue(page);
+    db.document.findFirst.mockResolvedValue(page);
     db.document.findFirst.mockResolvedValue(page);
     db.document.create.mockResolvedValue({ id: 9, title: "Sous-page", parentId: 3 });
     const context = ctx();
@@ -162,14 +162,14 @@ describe("structured page tools", () => {
   };
 
   it("reads to-dos and spreadsheets as structured data", async () => {
-    db.document.findUnique.mockResolvedValue(todoPage);
+    db.document.findFirst.mockResolvedValue(todoPage);
     const result = await runTool("read_page", '{"id":5}', ctx());
     expect(result.output).toMatchObject({ type: "TODO", todos: [{ id: "a1", title: "Pain" }, { id: "b2" }] });
     expect(result.output).not.toHaveProperty("text");
   });
 
   it("adds, updates and removes to-dos in the editor's format", async () => {
-    db.document.findUnique.mockResolvedValue(todoPage);
+    db.document.findFirst.mockResolvedValue(todoPage);
     db.document.findFirst.mockResolvedValue(todoPage);
     const result = await runTool("update_todos", JSON.stringify({ id: 5, add: [{ title: "Œufs" }], update: [{ id: "a1", completed: true }], remove: ["b2"] }), ctx());
     expect(result).toMatchObject({ ok: true, summary: "To-do « Courses » : 1 ajoutée(s), 1 modifiée(s), 1 supprimée(s)" });
@@ -179,7 +179,7 @@ describe("structured page tools", () => {
   });
 
   it("refuses unknown to-do ids and the wrong page type", async () => {
-    db.document.findUnique.mockResolvedValue(todoPage);
+    db.document.findFirst.mockResolvedValue(todoPage);
     expect(await runTool("update_todos", JSON.stringify({ id: 5, remove: ["zz"] }), ctx())).toMatchObject({ ok: false });
     expect(await runTool("set_cells", JSON.stringify({ id: 5, cells: { A1: "x" } }), ctx())).toMatchObject({ ok: false });
     expect(db.document.update).not.toHaveBeenCalled();
@@ -187,7 +187,7 @@ describe("structured page tools", () => {
 
   it("writes values and formulas, clears cells and rejects out-of-grid references", async () => {
     const sheet = { id: 6, title: "Budget", type: "EXCEL", parentId: null, public: false, text: JSON.stringify({ A1: { value: "Old" }, C3: { value: "x" } }) };
-    db.document.findUnique.mockResolvedValue(sheet);
+    db.document.findFirst.mockResolvedValue(sheet);
     db.document.findFirst.mockResolvedValue(sheet);
     expect(await runTool("set_cells", JSON.stringify({ id: 6, cells: { a1: "Mois", B2: "=SUM(B3:B4)", C3: "" } }), ctx())).toMatchObject({ ok: true });
     expect(JSON.parse(db.document.update.mock.calls[0][0].data.text)).toEqual({ A1: { value: "Mois" }, B2: { value: "", formula: "=SUM(B3:B4)" } });
@@ -203,7 +203,7 @@ describe("agent", () => {
 
   it("loops through tool calls until the model answers", async () => {
     db.aiMessage.findMany.mockResolvedValue([]);
-    db.document.findUnique.mockResolvedValue({ id: 3, title: "Notes", type: "TEXT", text: "x", parentId: null, public: false });
+    db.document.findFirst.mockResolvedValue({ id: 3, title: "Notes", type: "TEXT", text: "x", parentId: null, public: false });
     fetchMock
       .mockResolvedValueOnce(stream({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "read_page", arguments: '{"id":3}' } }] }))
       .mockResolvedValueOnce(stream({ content: "C’est une page " }, { content: "de notes." }));

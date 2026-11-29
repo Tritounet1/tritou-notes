@@ -9,7 +9,7 @@ const ROUTES: [RegExp, AppRouteKind][] = [
   [/^\/scraper\/\d+$/, "scraper"],
   [/^\/user\/\d+$/, "user"],
   [/^\/settings(?:\?tab=(?:account|ai|mail|mcp))?$/, "settings"],
-  [/^\/(?:dashboard|assistant|scrapers|scraping-schedulers|instances|users)$/, "section"],
+  [/^\/(?:dashboard|assistant|scrapers|scraping-schedulers|instances|users|trash)$/, "section"],
 ];
 
 /** The in-app path of a link (relative, or absolute on this site), or null. */

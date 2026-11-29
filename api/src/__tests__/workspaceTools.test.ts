@@ -99,28 +99,48 @@ describe("folder tools", () => {
 });
 
 describe("delete_page", () => {
-  it("deletes a single page", async () => {
-    db.document.findUnique.mockResolvedValue({ id: 10, title: "" });
+  it("puts a single page in the trash", async () => {
+    db.document.findFirst.mockResolvedValue({ id: 10, title: "" });
     const ctx = user({ deleteDocument: true });
-    expect(await run("delete_page", { id: 10 }, ctx)).toEqual({ ok: true, output: { ok: true, deletedPages: [10] }, summary: "Page supprimée : « Sans titre »" });
-    expect(db.document.delete).toHaveBeenCalledWith({ where: { id: 10 } });
-    expect(images.removeDocumentImages).toHaveBeenCalledWith(10);
+    expect(await run("delete_page", { id: 10 }, ctx)).toEqual({ ok: true, output: { ok: true, trashedPages: [10], restorableDays: 30 }, summary: "Page mise à la corbeille : « Sans titre »" });
+    expect(db.document.updateMany).toHaveBeenCalledWith({ where: { id: { in: [10] }, deleted_at: null }, data: { deleted_at: expect.any(Date), trashRootId: 10 } });
+    expect(db.document.delete).not.toHaveBeenCalled();
+    expect(images.removeDocumentImages).not.toHaveBeenCalled();
     expect([...ctx.changed]).toEqual([10]);
   });
 
-  it("deletes the whole subtree", async () => {
-    db.document.findUnique.mockResolvedValue({ id: 10, title: "Racine" });
+  it("lists and restores the trash", async () => {
+    const deleted = new Date("2026-11-01T10:00:00Z");
+    db.document.findMany.mockResolvedValueOnce([
+      { id: 10, title: "Racine", type: "TEXT", deleted_at: deleted, trashRootId: 10 },
+      { id: 11, title: "Enfant", type: "TEXT", deleted_at: deleted, trashRootId: 10 },
+    ]);
+    expect(await run("list_trash", {})).toMatchObject({ ok: true, summary: "Corbeille : 1 page", output: [{ id: 10, subPages: 1, purge_at: new Date("2026-12-01T10:00:00Z") }] });
+
+    db.document.findFirst.mockResolvedValueOnce({ id: 10, title: "Racine", parentId: 3 }).mockResolvedValueOnce(null);
+    db.document.findMany.mockResolvedValue([]);
+    db.document.count.mockResolvedValue(1);
+    expect(await run("restore_page", { id: 10 })).toMatchObject({ ok: true, summary: "Page restaurée : « Racine » (à la racine)", output: { movedToRoot: true } });
+    expect(db.document.updateMany).toHaveBeenCalledWith({ where: { trashRootId: 10 }, data: { deleted_at: null, trashRootId: null } });
+    expect(db.document.update).toHaveBeenCalledWith({ where: { id: 10 }, data: { parentId: null } });
+
+    db.document.findFirst.mockResolvedValue(null);
+    expect(await run("restore_page", { id: 11 })).toMatchObject({ ok: false, summary: expect.stringContaining("n’est pas dans la corbeille") });
+  });
+
+  it("trashes the whole subtree", async () => {
+    db.document.findFirst.mockResolvedValue({ id: 10, title: "Racine" });
     db.document.findMany.mockResolvedValueOnce([{ id: 11 }, { id: 12 }]).mockResolvedValueOnce([{ id: 13 }]).mockResolvedValueOnce([]);
     const ctx = admin();
-    expect(await run("delete_page", { id: 10 }, ctx)).toMatchObject({ ok: true, summary: "Page supprimée : « Racine » (+ 3 sous-pages)", output: { deletedPages: [10, 11, 12, 13] } });
-    expect(db.document.delete).toHaveBeenCalledOnce();
+    expect(await run("delete_page", { id: 10 }, ctx)).toMatchObject({ ok: true, summary: "Page mise à la corbeille : « Racine » (+ 3 sous-pages)", output: { trashedPages: [10, 11, 12, 13] } });
+    expect(db.document.delete).not.toHaveBeenCalled();
     expect([...ctx.changed]).toEqual([10, 11, 12, 13]);
   });
 
   it("refuses without permission, with a bad id, or on a missing page", async () => {
     expect(await run("delete_page", { id: 10 }, user({ modifyDocument: true }))).toMatchObject({ ok: false, summary: expect.stringContaining("deleteDocument") });
     expect(await run("delete_page", { id: "dix" })).toMatchObject({ ok: false, summary: expect.stringContaining("Identifiant de page invalide") });
-    db.document.findUnique.mockResolvedValue(null);
+    db.document.findFirst.mockResolvedValue(null);
     expect(await run("delete_page", { id: 10 })).toMatchObject({ ok: false, summary: expect.stringContaining("La page 10 n’existe pas") });
     expect(db.document.delete).not.toHaveBeenCalled();
   });

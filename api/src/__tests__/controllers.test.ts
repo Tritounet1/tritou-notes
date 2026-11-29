@@ -286,7 +286,7 @@ describe("invitations", () => {
 
 // Shared read contracts: missing resources are 404; collections remain arrays.
 const reads = [
-  [users.getUserById, db.user], [documents.getDocumentById, db.document],
+  [users.getUserById, db.user],
   [scrapers.getScraperById, db.scraper], [instances.getInstancesScrapeById, db.instanceScrape],
   [schedulers.getScrapingSchedulerById, db.scrapingScheduler],
 ] as const;
@@ -426,10 +426,19 @@ describe("document lifecycle", () => {
     expect((await call(documents.updateDocument)).next).toHaveBeenCalledWith(expect.any(Error));
     expect(db.documentHistory.create).not.toHaveBeenCalled();
   });
-  it("deletes a document in one statement (histories cascade)", async () => {
-    await call(documents.deleteDocument);
-    expect(db.document.delete).toHaveBeenCalledWith({ where: { id: 12 } });
-    expect(db.documentHistory.deleteMany).not.toHaveBeenCalled();
+  it("puts a deleted document in the trash instead of deleting it", async () => {
+    db.document.findFirst.mockResolvedValue({ id: 12, title: "Notes" });
+    const ctx = await call(documents.deleteDocument);
+    expect(db.document.updateMany).toHaveBeenCalledWith({ where: { id: { in: [12] }, deleted_at: null }, data: { deleted_at: expect.any(Date), trashRootId: 12 } });
+    expect(db.document.delete).not.toHaveBeenCalled();
+    expect(ctx.json).toHaveBeenCalledWith({ id: 12, title: "Notes", trashed: 1 });
+  });
+  it("reads only pages outside the trash", async () => {
+    db.document.findFirst.mockResolvedValue(null);
+    expect((await call(documents.getDocumentById)).status).toHaveBeenCalledWith(404);
+    expect(db.document.findFirst).toHaveBeenCalledWith({ where: { id: 12, deleted_at: null } });
+    await call(documents.getDocuments);
+    expect(db.document.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { deleted_at: null } }));
   });
 });
 

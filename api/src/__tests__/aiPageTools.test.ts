@@ -13,6 +13,7 @@ const page = (overrides: Partial<Page> = {}): Page => ({ id: 3, title: "Notes", 
 const pages = (...list: Page[]) => {
   db.document.findUnique.mockImplementation(async ({ where: { id } }: { where: { id: number } }) => list.find((p) => p.id === id) ?? null);
   db.document.findFirst.mockImplementation(async ({ where: { id } }: { where: { id: number } }) => list.find((p) => p.id === id) ?? null);
+  db.document.findFirst.mockImplementation(async ({ where: { id } }: { where: { id: number } }) => list.find((p) => p.id === id) ?? null);
 };
 const updated = () => db.document.update.mock.calls[0][0];
 const todo = (id: string, extra: object = {}) => ({ id, title: `T-${id}`, description: "", completed: false, createdAt: "2026-01-01", ...extra });
@@ -43,14 +44,14 @@ describe("list_pages and search_pages", () => {
   it("lists every page without a query and filters by trimmed title otherwise", async () => {
     db.document.findMany.mockResolvedValue([{ id: 1 }]);
     expect(await run("list_pages", {})).toMatchObject({ ok: true, output: [{ id: 1 }], summary: "1 page listée" });
-    expect(db.document.findMany.mock.calls[0][0]).toMatchObject({ where: undefined, take: 200, orderBy: { last_update: "desc" } });
+    expect(db.document.findMany.mock.calls[0][0]).toMatchObject({ where: { deleted_at: null }, take: 200, orderBy: { last_update: "desc" } });
 
     db.document.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
     expect(await run("list_pages", { query: "  courses " })).toMatchObject({ summary: "2 pages listées" });
-    expect(db.document.findMany.mock.calls[1][0].where).toEqual({ title: { contains: "courses", mode: "insensitive" } });
+    expect(db.document.findMany.mock.calls[1][0].where).toEqual({ deleted_at: null, title: { contains: "courses", mode: "insensitive" } });
 
     await run("list_pages", { query: "   " });
-    expect(db.document.findMany.mock.calls[2][0].where).toBeUndefined();
+    expect(db.document.findMany.mock.calls[2][0].where).toEqual({ deleted_at: null });
   });
 
   it("returns excerpts around the first match, or null when only the title matches", async () => {
@@ -89,7 +90,7 @@ describe("read_page", () => {
       summary: "Page lue : « Notes »",
       output: { id: 3, title: "Notes", type: "TEXT", public: false, parentId: 2, path: ["Racine", "Parent"], children: [{ id: 4, title: "Enfant", type: "TODO" }], text: "Corps" },
     });
-    expect(db.document.findMany).toHaveBeenCalledWith({ where: { parentId: 3 }, select: { id: true, title: true, type: true } });
+    expect(db.document.findMany).toHaveBeenCalledWith({ where: { parentId: 3, deleted_at: null }, select: { id: true, title: true, type: true } });
   });
 
   it("truncates very long text pages with a note", async () => {
@@ -117,7 +118,7 @@ describe("read_page", () => {
 
   it("fails on a missing page or invalid id", async () => {
     pages();
-    expect(await run("read_page", { id: 99 })).toMatchObject({ ok: false, summary: "Échec de read_page : La page 99 n’existe pas." });
+    expect(await run("read_page", { id: 99 })).toMatchObject({ ok: false, summary: "Échec de read_page : La page 99 n’existe pas (ou est dans la corbeille)." });
     expect(await run("read_page", { id: -1 })).toMatchObject({ ok: false, summary: "Échec de read_page : Identifiant de page invalide." });
   });
 });

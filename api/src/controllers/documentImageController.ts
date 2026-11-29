@@ -9,7 +9,7 @@ export const uploadDocumentImage: RequestHandler = async (req, res, next) => {
     if (!Number.isSafeInteger(documentId) || documentId <= 0) {
       res.status(400).json({ message: "Identifiant du document invalide" }); return;
     }
-    const document = await prisma.document.findUnique({ where: { id: documentId } });
+    const document = await prisma.document.findFirst({ where: { id: documentId, deleted_at: null } });
     if (!document) { res.status(404).json({ message: "Document introuvable" }); return; }
     if (document.type !== "TEXT") { res.status(400).json({ message: "Les images sont réservées aux documents texte." }); return; }
     if (!req.file) { res.status(400).json({ message: "Une image est requise." }); return; }
@@ -38,8 +38,9 @@ export const getDocumentImage: RequestHandler = async (req, res, next) => {
     if (!Number.isSafeInteger(documentId) || documentId <= 0 || !IMAGE_ID_PATTERN.test(imageId)) {
       res.status(400).json({ message: "Identifiant de l’image invalide" }); return;
     }
-    const image = await prisma.documentImage.findUnique({ where: { id: imageId }, include: { document: { select: { public: true } } } });
-    if (!image || image.documentId !== documentId || (!req.user && !image.document.public)) {
+    const image = await prisma.documentImage.findUnique({ where: { id: imageId }, include: { document: { select: { public: true, deleted_at: true } } } });
+    // A page in the trash no longer shows its images to anyone but signed-in users (trash preview).
+    if (!image || image.documentId !== documentId || (!req.user && (!image.document.public || image.document.deleted_at))) {
       res.status(404).json({ message: "Image introuvable" }); return;
     }
     res.set({

@@ -43,8 +43,9 @@ export interface RevisionOptions {
  * AI edits always get their own version, so each one can be undone from the page history.
  */
 export const reviseDocument = async (id: number, authorId: number, changes: DocumentChanges, { mergeRecent = false, expectedLastUpdate }: RevisionOptions = {}) => {
+  // Pages in the trash cannot be edited (restore them first).
   const previous_document = await prisma.document.findFirst({
-    where: { id: id },
+    where: { id: id, deleted_at: null },
   });
 
   if (!previous_document) {

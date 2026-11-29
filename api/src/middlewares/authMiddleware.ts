@@ -34,7 +34,7 @@ export const authHandler: RequestHandler = async (
 
     // Public documents stay readable without a valid session (even with an expired cookie).
     if (req.method === "GET" && PUBLIC_DOCUMENT_PATH.test(req.path)) {
-      const document = await prisma.document.findFirst({ where: { id: parseInt(req.path.split("/")[3]) } });
+      const document = await prisma.document.findFirst({ where: { id: parseInt(req.path.split("/")[3]), deleted_at: null } });
       if (document?.public) return next();
     }
 

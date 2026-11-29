@@ -52,8 +52,14 @@ model Document {
   documentHistories DocumentHistory[]
   conversations     Conversation[]
   images            DocumentImage[]
+  // Trash: set on a page put in the trash and on its sub-pages (same time); trashRootId is the
+  // page that was trashed, restored with its sub-pages. Purged after 30 days.
+  deleted_at        DateTime?
+  trashRootId       Int?
 
   @@index([parentId])
+  @@index([deleted_at])
+  @@index([trashRootId])
   @@index([folderId])
   @@index([authorId])
   @@index([lastEditorId])

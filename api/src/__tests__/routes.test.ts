@@ -19,6 +19,7 @@ import instances from "../routes/instanceScrapeRoutes";
 import schedulers from "../routes/scrapingSchedulerRoutes";
 import ai from "../routes/aiRoutes";
 import folders from "../routes/folderRoutes";
+import trashRoutes from "../routes/trashRoutes";
 import users from "../routes/userRoutes";
 import permissions from "../routes/userPermissionsRoutes";
 import settings from "../routes/settingsRoutes";
@@ -38,6 +39,7 @@ beforeEach(() => {
 type ProtectedRoute = { area: string; router: Router; method: string; url: string; permission: string };
 const protectedRoutes: ProtectedRoute[] = [
   ...[["POST", "/", "createDocument"], ["PUT", "/12", "modifyDocument"], ["DELETE", "/12", "deleteDocument"]].map(([method, url, permission]) => ({ area: "documents", router: documents, method, url, permission })),
+  ...[["GET", "/", "deleteDocument"], ["POST", "/12/restore", "deleteDocument"], ["DELETE", "/12", "deleteDocument"], ["DELETE", "/", "deleteDocument"]].map(([method, url, permission]) => ({ area: "trash", router: trashRoutes, method, url, permission })),
   ...[["POST", "/", "createDocument"], ["PATCH", "/12", "modifyDocument"], ["DELETE", "/12", "deleteDocument"]].map(([method, url, permission]) => ({ area: "folders", router: folders, method, url, permission })),
   ...[["GET", "/", "accessScrapersPage"], ["GET", "/12", "accessScrapersPage"], ["POST", "/", "modifyScraper"], ["PUT", "/12", "modifyScraper"], ["DELETE", "/12", "deleteScraper"]].map(([method, url, permission]) => ({ area: "scrapers", router: scrapers, method, url, permission })),
   ...[["GET", "/", "accessInstancesScrapersPage"], ["GET", "/12", "accessInstancesScrapersPage"], ["POST", "/", "useScraper"], ["DELETE", "/12", "useScraper"]].map(([method, url, permission]) => ({ area: "instances", router: instances, method, url, permission })),

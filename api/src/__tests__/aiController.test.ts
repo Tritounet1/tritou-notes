@@ -119,7 +119,7 @@ describe("conversations", () => {
   it("creates a global conversation without looking up a page", async () => {
     db.conversation.create.mockResolvedValue({ id: 3, documentId: null });
     const { status, json } = await call(ai.createConversation, { documentId: null });
-    expect(db.document.findUnique).not.toHaveBeenCalled();
+    expect(db.document.findFirst).not.toHaveBeenCalled();
     expect(db.conversation.create.mock.calls[0][0].data).toEqual({ documentId: null, authorId: 7 });
     expect(status).toHaveBeenCalledWith(201);
     expect(json).toHaveBeenCalledWith({ id: 3, documentId: null });
@@ -131,7 +131,7 @@ describe("conversations", () => {
   });
 
   it("refuses to link a conversation to an unknown page", async () => {
-    db.document.findUnique.mockResolvedValue(null);
+    db.document.findFirst.mockResolvedValue(null);
     const { next } = await call(ai.createConversation, { documentId: 99 });
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 404, message: "Page introuvable" }));
     expect(db.conversation.create).not.toHaveBeenCalled();
@@ -329,7 +329,7 @@ describe("sendMessage", () => {
 describe("generateImage", () => {
   const prepared = { data: Buffer.from("webp-bytes"), mimeType: "image/webp", width: 640, height: 480 };
   beforeEach(() => {
-    db.document.findUnique.mockResolvedValue({ id: 3, type: "TEXT" });
+    db.document.findFirst.mockResolvedValue({ id: 3, type: "TEXT" });
     mocks.generateImage.mockResolvedValue(Buffer.from("raw"));
     mocks.prepareImage.mockResolvedValue(prepared);
   });
@@ -341,13 +341,13 @@ describe("generateImage", () => {
   });
 
   it("requires an existing page", async () => {
-    db.document.findUnique.mockResolvedValue(null);
+    db.document.findFirst.mockResolvedValue(null);
     const { next } = await call(ai.generateImage, { prompt: "chat", documentId: 99 });
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
   });
 
   it("only adds images to text pages", async () => {
-    db.document.findUnique.mockResolvedValue({ id: 3, type: "EXCEL" });
+    db.document.findFirst.mockResolvedValue({ id: 3, type: "EXCEL" });
     const { next } = await call(ai.generateImage, { prompt: "chat", documentId: 3 });
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, message: "Les images sont réservées aux pages texte." }));
     expect(mocks.generateImage).not.toHaveBeenCalled();

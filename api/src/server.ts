@@ -4,6 +4,7 @@ dotenv.config();
 import app from "./app";
 import config from "./config/config";
 import { assertConfig } from "./config/validateConfig";
+import { purgeExpiredTrash } from "./services/documentService";
 import { migrateLegacySchedulerJobs } from "./services/schedulerService";
 
 // Fail at startup with a clear message rather than with 500s on the first requests.
@@ -12,6 +13,14 @@ assertConfig("api", { jwt: true, encryption: true });
 migrateLegacySchedulerJobs()
   .then((moved) => moved > 0 && console.log(`Moved ${moved} scheduler job(s) to BullMQ job schedulers.`))
   .catch((error) => console.error("Could not migrate the scheduler jobs:", error));
+
+// Pages trashed more than 30 days ago are deleted for good, at startup and every 6 hours.
+const purgeTrash = () =>
+  purgeExpiredTrash()
+    .then((purged) => purged > 0 && console.log(`Deleted ${purged} page(s) from the trash for good.`))
+    .catch((error) => console.error("Could not purge the trash:", error));
+void purgeTrash();
+setInterval(purgeTrash, 6 * 60 * 60 * 1000).unref();
 
 app.listen(config.port, () => {
   console.log(`Server running on port ${config.port}`);

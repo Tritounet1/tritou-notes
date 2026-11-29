@@ -50,7 +50,7 @@ export const resolveParent = async (rawParentId: unknown, documentId?: number): 
   const parentId = Number(rawParentId);
   if (!Number.isInteger(parentId)) throw new InvalidParentError("Page parente invalide");
   if (parentId === documentId) throw new InvalidParentError("Une page ne peut pas être sa propre parente");
-  const parent = await prisma.document.findUnique({ where: { id: parentId }, select: { id: true } });
+  const parent = await prisma.document.findFirst({ where: { id: parentId, deleted_at: null }, select: { id: true } });
   if (!parent) throw new InvalidParentError("Page parente introuvable");
   if (documentId !== undefined && (await descendantIds(documentId)).includes(parentId)) {
     throw new InvalidParentError("Impossible de déplacer une page dans une de ses sous-pages");

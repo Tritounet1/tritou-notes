@@ -18,6 +18,7 @@ const pages = [
 beforeEach(() => {
   resetDatabase();
   db.document.findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => pages.find(p => p.id === where.id) ?? null);
+  db.document.findFirst.mockImplementation(async ({ where }: { where: { id: number } }) => pages.find(p => p.id === where.id) ?? null);
   db.document.findMany.mockImplementation(async ({ where }: { where: { parentId: number | { in: number[] } } }) => {
     const parents = typeof where.parentId === "number" ? [where.parentId] : where.parentId.in;
     return pages.filter(p => p.parentId !== null && parents.includes(p.parentId)).map(p => ({ ...p, type: "TEXT" }));
@@ -80,9 +81,10 @@ describe("document controller with sub-pages", () => {
     expect(anonymous.json.mock.calls[0][0].children).toEqual([]);
   });
 
-  it("deletes the whole subtree and its images", async () => {
+  it("puts the whole subtree in the trash, keeping its images", async () => {
     await call(documents.deleteDocument, {}, { params: { id: "1" } });
-    expect(db.document.delete).toHaveBeenCalledWith({ where: { id: 1 } });
-    expect(vi.mocked(removeDocumentImages).mock.calls.map(([id]) => id)).toEqual([1, 2, 3]);
+    expect(db.document.updateMany).toHaveBeenCalledWith({ where: { id: { in: [1, 2, 3] }, deleted_at: null }, data: { deleted_at: expect.any(Date), trashRootId: 1 } });
+    expect(db.document.delete).not.toHaveBeenCalled();
+    expect(removeDocumentImages).not.toHaveBeenCalled();
   });
 });
