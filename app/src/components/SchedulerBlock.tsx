@@ -7,10 +7,12 @@ import { SchedulerDisplayRenderer } from "./SchedulerDisplayRenderer";
 
 interface SchedulerBlockProps {
   schedulerId: number;
+  /** The page showing the block: its data then comes through the page (public pages too). */
+  documentId?: number;
   onDelete?: () => void;
 }
 
-export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) => {
+export const SchedulerBlock = ({ schedulerId, documentId, onDelete }: SchedulerBlockProps) => {
   const [preview, setPreview] = useState<SchedulerPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -19,7 +21,7 @@ export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) =
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await apiFetch(`/api/scraping-schedulers/${schedulerId}/preview`);
+        const res = await apiFetch(documentId ? `/api/documents/${documentId}/schedulers/${schedulerId}` : `/api/scraping-schedulers/${schedulerId}/preview`);
         if (!res.ok) throw new Error("Scheduler introuvable");
         const data: SchedulerPreview = await res.json();
         if (!cancelled) {
@@ -39,7 +41,7 @@ export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) =
       cancelled = true;
       window.removeEventListener(SCHEDULERS_CHANGED, load);
     };
-  }, [schedulerId]);
+  }, [schedulerId, documentId]);
 
   const sources = preview?.sources ?? [];
   const withResult = sources.filter((source) => source.result !== null && source.result !== undefined);

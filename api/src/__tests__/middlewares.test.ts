@@ -43,6 +43,12 @@ describe("authentication", () => {
     if (isPublic) expect(ctx.next).toHaveBeenCalledOnce();
     else expect(ctx.status).toHaveBeenCalledWith(401);
   });
+  it("opens the scheduler blocks of a public page, and nothing else under it", async () => {
+    db.document.findFirst.mockResolvedValue({ public: true });
+    expect((await call(authHandler, {}, { path: "/api/documents/12/schedulers/4", user: undefined })).next).toHaveBeenCalledOnce();
+    expect(db.document.findFirst).toHaveBeenCalledWith({ where: { id: 12, deleted_at: null } });
+    expect((await call(authHandler, {}, { path: "/api/documents/12/schedulers/4/x", user: undefined })).status).toHaveBeenCalledWith(401);
+  });
   it("refuses tokens issued before a password change", async () => {
     db.user.findUnique.mockResolvedValue({ ...user, role: "USER", tokenVersion: 2 });
     decode.mockReturnValue({ id: "7", v: 1 });

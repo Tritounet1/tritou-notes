@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { ACTIVE, trashDocumentTree } from "../services/documentService";
+import { schedulerPreview } from "../services/schedulerService";
 import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { DocumentConflictError, reviseDocument } from "../utils/documentRevision";
 import { folderChain, resolveFolder } from "../utils/folderTree";
@@ -129,6 +130,48 @@ export const deleteDocument = async (
     // Deleting puts the page and its sub-pages in the trash (restorable for 30 days).
     const { page, subtree } = await trashDocumentTree(id);
     res.json({ ...page, trashed: subtree.length });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Data of a scheduler block (::scheduler[id]::) shown by a page: readable by whoever can read
+ * the page (signed out too when it is public), only for a scheduler the page really embeds,
+ * and without the scheduler's settings or error details.
+ */
+export const getDocumentScheduler = async (
+  req: Request<{ id: string; schedulerId: string }>,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const schedulerId = parseInt(req.params.schedulerId, 10);
+    const page = await prisma.document.findFirst({ where: { id, ...ACTIVE }, select: { public: true, text: true, type: true } });
+    const embedded = page?.type === "TEXT" && new RegExp(`^::scheduler\\[${schedulerId}\\]::[ \\t]*$`, "m").test(page.text);
+    if (!page || (!req.user && !page.public) || !embedded) {
+      res.status(404).json({ message: "Bloc introuvable" });
+      return;
+    }
+    const preview = await schedulerPreview(schedulerId);
+    res.json({
+      id: preview.id,
+      title: preview.title,
+      status: preview.status,
+      last_run_at: preview.last_run_at,
+      display: preview.display,
+      sources: preview.sources.map(({ url, status, result, scraped_at, error, scraper }) => ({
+        instanceId: 0,
+        url,
+        status,
+        result,
+        scraped_at,
+        // Signed-in readers see why a URL fails; public readers only that it does.
+        error: error ? (req.user ? error : "Erreur") : null,
+        scraper: scraper && { id: 0, name: "", display_template: scraper.display_template },
+      })),
+    });
   } catch (error) {
     next(error);
   }

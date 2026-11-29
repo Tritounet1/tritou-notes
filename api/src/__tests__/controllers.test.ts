@@ -553,6 +553,30 @@ describe("scraping resources", () => {
     expect(ctx.next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, message: expect.stringContaining("« layout »") }));
     expect(db.scrapingScheduler.update).not.toHaveBeenCalled();
   });
+  it("serves a scheduler block through the page that embeds it, public pages included", async () => {
+    db.document.findFirst.mockResolvedValue({ public: true, type: "TEXT", text: "Intro\n::scheduler[4]::\n" });
+    db.scrapingScheduler.findUnique.mockResolvedValue({
+      id: 4, title: "Prix", status: "ACTIVATE", last_run_at: null, display: null, description: "secret",
+      InstanceScrapes: [{ id: 9, url: "https://a.example/", status: "ERROR", last_update: new Date(), response: { error: "Timeout interne" }, scraper: { id: 2, name: "Shop", display_template: null } }],
+    });
+    db.instanceScrapeHistory.findFirst.mockResolvedValue({ response: { price: 3 }, created_at: new Date("2026-11-01") });
+    const signedOut = await call(documents.getDocumentScheduler, {}, { params: { id: "12", schedulerId: "4" }, user: undefined });
+    const body = signedOut.json.mock.calls[0][0];
+    expect(body).not.toHaveProperty("description");
+    expect(body.sources).toEqual([{ instanceId: 0, url: "https://a.example/", status: "ERROR", result: { price: 3 }, scraped_at: new Date("2026-11-01"), error: "Erreur", scraper: { id: 0, name: "", display_template: null } }]);
+    const signedIn = await call(documents.getDocumentScheduler, {}, { params: { id: "12", schedulerId: "4" } });
+    expect(signedIn.json.mock.calls[0][0].sources[0].error).toBe("Timeout interne");
+  });
+  it.each([
+    ["a private page read signed out", { public: false, type: "TEXT", text: "::scheduler[4]::" }, undefined],
+    ["a scheduler the page does not embed", { public: true, type: "TEXT", text: "::scheduler[5]:: and ::scheduler[4] inline" }, { id: 7 }],
+    ["a page in the trash or missing", null, { id: 7 }],
+  ])("refuses %s", async (_name, page, user) => {
+    db.document.findFirst.mockResolvedValue(page);
+    const ctx = await call(documents.getDocumentScheduler, {}, { params: { id: "12", schedulerId: "4" }, user });
+    expect(ctx.status).toHaveBeenCalledWith(404);
+    expect(db.scrapingScheduler.findUnique).not.toHaveBeenCalled();
+  });
   it("returns 404 for an unknown scheduler preview", async () => {
     db.scrapingScheduler.findUnique.mockResolvedValue(null);
     expect((await call(schedulers.getScrapingSchedulerPreview)).next).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));

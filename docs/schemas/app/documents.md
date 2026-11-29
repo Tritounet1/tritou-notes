@@ -13,7 +13,7 @@ flowchart TD
     Embeds --> Links["WebLinkBlock : URL, embed ou aperçu"]
     Embeds --> SubPage["SubPageBlock"]
     Embeds --> Scheduler["SchedulerBlock"]
-    Scheduler --> Preview["GET /api/scraping-schedulers/:id/preview"]
+    Scheduler --> Preview["GET /api/documents/:id/schedulers/:schedulerId"]
     Preview --> Display["SchedulerDisplayRenderer : affichage du planificateur, sinon template du scraper, sinon deviné"]
     Editor --> Code["codeFence : CodeBlock (CodeMirror)"]
     Editor --> Save["Sauvegarde via API (Markdown)"]
@@ -21,7 +21,7 @@ flowchart TD
     Todo --> Save
 ```
 
-Les trois formats sont stockés dans le champ `Document.text`. Les pages texte restent en Markdown (GFM) : l’assistant, le serveur MCP, la recherche et l’historique le lisent directement.
+Les trois formats sont stockés dans le champ `Document.text`. Un bloc planificateur lit ses données via la page qui l’affiche (`GET /api/documents/:id/schedulers/:schedulerId`) : tout lecteur de la page les voit, y compris sans compte sur une page publique, à condition que la page contienne bien `::scheduler[id]::` ; ni les réglages du planificateur ni le détail des erreurs ne sont exposés aux lecteurs non connectés. Les pages texte restent en Markdown (GFM) : l’assistant, le serveur MCP, la recherche et l’historique le lisent directement.
 
 ## Éditeur des pages texte
 

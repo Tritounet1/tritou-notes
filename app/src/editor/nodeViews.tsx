@@ -35,7 +35,7 @@ export const EmbedBlockView = ({ node, editor, updateAttributes, deleteNode, sel
 
   let content: React.ReactNode = null;
   if (kind === "scheduler") {
-    content = <SchedulerBlock schedulerId={Number(source.match(/\d+/)?.[0])} onDelete={onDelete} />;
+    content = <SchedulerBlock schedulerId={Number(source.match(/\d+/)?.[0])} documentId={context.documentId || undefined} onDelete={onDelete} />;
   } else if (kind === "page") {
     const id = Number(source.match(/\d+/)?.[0]);
     content = <SubPageBlock page={context.subPages.find((child) => child.id === id)} onDelete={onDelete} />;

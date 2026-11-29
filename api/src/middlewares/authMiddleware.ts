@@ -11,7 +11,8 @@ const userFromToken = async (token: string) => {
   return user && (payload.v ?? 0) === (user.tokenVersion ?? 0) ? user : null;
 };
 
-const PUBLIC_DOCUMENT_PATH = /^\/api\/documents\/\d+(?:\/images\/[0-9a-f-]{36})?\/?$/i;
+// A public page, its images and the scheduler blocks it shows.
+const PUBLIC_DOCUMENT_PATH = /^\/api\/documents\/\d+(?:\/images\/[0-9a-f-]{36}|\/schedulers\/\d+)?\/?$/i;
 
 export const authHandler: RequestHandler = async (
   req: Request,
