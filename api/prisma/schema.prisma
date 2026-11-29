@@ -88,6 +88,8 @@ model ScrapingScheduler {
   last_run_at             DateTime?
   next_run_at             DateTime?
   status                  ScrapingSchedulerStatus @default(DESACTIVATE)
+  // How its results are shown in pages (see utils/schedulerDisplay.ts); null = the scraper's template.
+  display                 Json?
   update_at               DateTime                @default(now()) @updatedAt
   created_at              DateTime                @default(now())
   instanceScrapeHistories InstanceScrapeHistory[]

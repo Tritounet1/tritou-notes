@@ -1,4 +1,7 @@
 import { prisma } from "../config/prismaClient";
+import { Prisma } from "../generated/prisma/client";
+import { isScrapeResult } from "../utils/scrapeResult";
+import { parseSchedulerDisplay } from "../utils/schedulerDisplay";
 import { nextCronRun, parseCron, SCHEDULER_TIMEZONE } from "../utils/cronSchedule";
 import { scrapeQueue } from "../config/queue";
 import { httpError, notFound } from "../utils/httpError";
@@ -54,6 +57,8 @@ export interface SchedulerChanges {
   /** Configuration only: RUNNING and ERROR are run states set by the worker. */
   status?: "ACTIVATE" | "DESACTIVATE";
   cron_expression?: string | null;
+  /** Validated with parseSchedulerDisplay; null goes back to the scraper's template. */
+  display?: unknown;
 }
 
 /**
@@ -69,6 +74,7 @@ export const updateScheduler = async (id: number, userId: number, changes: Sched
     throw httpError("`status` doit valoir ACTIVATE ou DESACTIVATE (RUNNING et ERROR sont gérés par le worker).");
   }
   if (changes.cron_expression) assertValidCron(changes.cron_expression);
+  const display = changes.display === undefined ? undefined : parseSchedulerDisplay(changes.display);
   const nextStatus = changes.status ?? previous.status;
   const nextCron = changes.cron_expression === undefined ? previous.cron_expression : changes.cron_expression;
   if (isScheduled(nextStatus) && !nextCron) throw httpError("Un cron est nécessaire pour activer le planificateur.");
@@ -80,6 +86,7 @@ export const updateScheduler = async (id: number, userId: number, changes: Sched
       description: changes.description,
       status: changes.status,
       cron_expression: changes.cron_expression,
+      ...(display !== undefined && { display: display === null ? Prisma.DbNull : (display as unknown as Prisma.InputJsonObject) }),
     },
   });
 
@@ -107,6 +114,50 @@ export const updateScheduler = async (id: number, userId: number, changes: Sched
     throw error;
   }
   return scheduler;
+};
+
+/** URLs shown in a page block at most (the block renders every item of every URL). */
+const MAX_PREVIEW_URLS = 100;
+
+/**
+ * What a page block shows: the scheduler, its display and, for each URL, its last good result
+ * (the current one, or the latest archived one while the URL fails).
+ */
+export const schedulerPreview = async (id: number) => {
+  const scheduler = await prisma.scrapingScheduler.findUnique({
+    where: { id },
+    include: {
+      InstanceScrapes: {
+        orderBy: { created_at: "asc" },
+        take: MAX_PREVIEW_URLS,
+        select: { id: true, url: true, status: true, last_update: true, response: true, scraper: { select: { id: true, name: true, display_template: true } } },
+      },
+    },
+  });
+  if (!scheduler) throw notFound("Planificateur introuvable");
+  const sources = await Promise.all(
+    scheduler.InstanceScrapes.map(async ({ id: instanceId, url, status, last_update, response, scraper }) => {
+      const base = { instanceId, url, status, scraper };
+      if (isScrapeResult(response)) return { ...base, error: null, result: response, scraped_at: last_update };
+      // Never scraped (null) or failed ({ error }): the latest archived result, if any.
+      const archived = await prisma.instanceScrapeHistory.findFirst({
+        where: { instanceScrapeId: instanceId, status: "FINISHED" },
+        orderBy: { created_at: "desc" },
+        select: { response: true, created_at: true },
+      });
+      const error = response === null ? null : String((response as { error?: unknown }).error ?? "Erreur");
+      return { ...base, error, result: archived?.response ?? null, scraped_at: archived?.created_at ?? null };
+    }),
+  );
+  return {
+    id: scheduler.id,
+    title: scheduler.title,
+    description: scheduler.description,
+    status: scheduler.status,
+    last_run_at: scheduler.last_run_at,
+    display: scheduler.display,
+    sources,
+  };
 };
 
 /** Deletes a scheduler and its repeatable job (its URLs stay as standalone instances). */

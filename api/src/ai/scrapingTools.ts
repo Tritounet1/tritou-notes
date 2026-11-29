@@ -4,6 +4,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { assertScrapableUrl } from "../scraping/networkGuard";
 import { createInstance } from "../services/instanceService";
 import { assertValidCron, deleteScheduler, updateScheduler } from "../services/schedulerService";
+import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type Tool, type ToolContext } from "./toolKit";
 
 // Scrapers, schedulers and instances: the assistant can do everything the Scraping pages do,
@@ -82,7 +83,7 @@ const scraperData = (args: Record<string, unknown>, ctx: ToolContext, currentCod
 };
 
 const FIELD_LABELS: Record<string, string> = {
-  name: "nom", description: "description", code: "code", browser: "navigateur", base_url: "sites", display_template: "template", status: "statut",
+  name: "nom", description: "description", code: "code", browser: "navigateur", base_url: "sites", display_template: "template", status: "statut", display: "affichage",
   title: "titre", cron_expression: "cron",
 };
 /** "(statut, cron)": which fields a tool call changed, shown in the chat for transparency. */
@@ -187,7 +188,7 @@ export const scrapingTools: Record<string, Tool> = {
       name: "list_schedulers",
       description:
         "Liste les planificateurs (id, titre, description, statut, cron, prochaine exécution). " +
-        "Pour afficher leurs données live dans une page, insère ::scheduler[id]:: sur sa propre ligne.",
+        "Pour afficher leurs données live dans une page, insère ::scheduler[id]:: sur sa propre ligne (mise en forme : `display`, voir update_scheduler).",
       parameters: { type: "object", properties: {} },
     },
     run: async (_args, ctx) => {
@@ -206,7 +207,7 @@ export const scrapingTools: Record<string, Tool> = {
   read_scheduler: {
     definition: {
       name: "read_scheduler",
-      description: "Lit un planificateur : réglages et URL suivies (instances) avec leur statut et dernier résultat.",
+      description: "Lit un planificateur : réglages (dont `display`, sa mise en forme dans les pages) et URL suivies (instances) avec leur statut et dernier résultat.",
       parameters: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
     },
     run: async ({ id }, ctx) => {
@@ -276,7 +277,8 @@ export const scrapingTools: Record<string, Tool> = {
       name: "update_scheduler",
       description:
         "Modifie un planificateur : titre, description, cron (5 champs), statut ACTIVATE (planifié) ou DESACTIVATE. Ne fournis QUE les champs à changer. " +
-        "Changer le cron d’un planificateur actif le replanifie. Pour ses URL, utilise add_scheduler_url / remove_scheduler_url.",
+        "Changer le cron d’un planificateur actif le replanifie. Pour ses URL, utilise add_scheduler_url / remove_scheduler_url. " +
+        `${DISPLAY_GUIDE} display est remplacé en entier ; null revient au template du scraper.`,
       parameters: {
         type: "object",
         properties: {
@@ -285,11 +287,12 @@ export const scrapingTools: Record<string, Tool> = {
           description: { type: "string" },
           cron_expression: { type: "string" },
           status: { type: "string", enum: ["ACTIVATE", "DESACTIVATE"] },
+          display: { type: ["object", "null"], description: "Mise en forme des résultats dans les pages (format dans la description de l’outil)" },
         },
         required: ["id"],
       },
     },
-    run: async ({ id, title, description, cron_expression, status }, ctx) => {
+    run: async ({ id, title, description, cron_expression, status, display }, ctx) => {
       requirePermission(ctx, "modifyScraperStatus");
       const scheduler = await findScheduler(id);
       if (status !== undefined && status !== "ACTIVATE" && status !== "DESACTIVATE") throw new ToolError("`status` doit valoir ACTIVATE ou DESACTIVATE.");
@@ -302,6 +305,7 @@ export const scrapingTools: Record<string, Tool> = {
         ...(description !== undefined && { description: String(description ?? "") }),
         ...(cron !== undefined && { cron_expression: cron }),
         ...(status !== undefined && { status: status as "ACTIVATE" | "DESACTIVATE" }),
+        ...(display !== undefined && { display }),
       };
       const updated = await updateScheduler(scheduler.id, ctx.userId, changes);
       return { output: { ok: true, status: updated.status, cron_expression: updated.cron_expression }, summary: `Planificateur modifié : ${label(updated.title)}${changedFields(changes)}` };

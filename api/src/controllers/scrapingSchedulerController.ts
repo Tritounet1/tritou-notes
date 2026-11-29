@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
-import { deleteScheduler, updateScheduler } from "../services/schedulerService";
+import { deleteScheduler, schedulerPreview, updateScheduler } from "../services/schedulerService";
 import { cronRunsAround, recentRuns, RECENT_RUNS } from "../utils/schedulerRuns";
 
 export const createScrapingScheduler = async (
@@ -94,8 +94,8 @@ export const updateScrapingScheduler = async (
 ) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { title, description, status, cron_expression } = req.body;
-    res.json(await updateScheduler(id, req.user.id, { title, description, status, cron_expression }));
+    const { title, description, status, cron_expression, display } = req.body;
+    res.json(await updateScheduler(id, req.user.id, { title, description, status, cron_expression, display }));
   } catch (error) {
     next(error);
   }
@@ -107,37 +107,7 @@ export const getScrapingSchedulerPreview = async (
   next: NextFunction,
 ) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    const scheduler = await prisma.scrapingScheduler.findUnique({
-      where: { id },
-      include: {
-        InstanceScrapes: {
-          where: { status: "FINISHED" },
-          orderBy: { created_at: "desc" },
-          take: 1,
-          include: {
-            scraper: {
-              select: { id: true, name: true, display_template: true },
-            },
-          },
-        },
-      },
-    });
-    if (!scheduler) {
-      res.status(404).json({ message: "Planificateur introuvable" });
-      return;
-    }
-    const latest = scheduler.InstanceScrapes[0] ?? null;
-    res.json({
-      id: scheduler.id,
-      title: scheduler.title,
-      description: scheduler.description,
-      status: scheduler.status,
-      last_run_at: scheduler.last_run_at,
-      latestData: latest
-        ? { response: latest.response, scraper: latest.scraper }
-        : null,
-    });
+    res.json(await schedulerPreview(parseInt(req.params.id, 10)));
   } catch (error) {
     next(error);
   }

@@ -1,22 +1,9 @@
 import { useEffect, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { apiFetch } from "../api";
-import type { TemplateBlock } from "../types/scraper";
-import { jsonToMarkdownTable } from "../utils/jsonToMarkdown";
-import { ScraperTemplateRenderer } from "./ScraperTemplateRenderer";
-
-interface SchedulerPreview {
-  id: number;
-  title: string;
-  description: string | null;
-  status: string;
-  last_run_at: string | null;
-  latestData: {
-    response: unknown;
-    scraper: { id: number; name: string; display_template: TemplateBlock[] | null } | null;
-  } | null;
-}
+import type { SchedulerPreview } from "../types/schedulerDisplay";
+import { SCHEDULERS_CHANGED } from "../utils/documentEvents";
+import { displayFromTemplate, guessDisplay, itemsOf } from "../utils/schedulerDisplay";
+import { SchedulerDisplayRenderer } from "./SchedulerDisplayRenderer";
 
 interface SchedulerBlockProps {
   schedulerId: number;
@@ -29,25 +16,39 @@ export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) =
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
       try {
         const res = await apiFetch(`/api/scraping-schedulers/${schedulerId}/preview`);
         if (!res.ok) throw new Error("Scheduler introuvable");
-        setPreview(await res.json());
+        const data: SchedulerPreview = await res.json();
+        if (!cancelled) {
+          setPreview(data);
+          setError("");
+        }
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Erreur");
+        if (!cancelled) setError(e instanceof Error ? e.message : "Erreur");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     load();
+    // Reload (without the loading state) when the assistant changed a scheduler.
+    window.addEventListener(SCHEDULERS_CHANGED, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SCHEDULERS_CHANGED, load);
+    };
   }, [schedulerId]);
 
-  const template = preview?.latestData?.scraper?.display_template;
-  const hasTemplate = Array.isArray(template) && template.length > 0;
-  const markdownFallback = preview?.latestData
-    ? jsonToMarkdownTable(preview.latestData.response)
-    : null;
+  const sources = preview?.sources ?? [];
+  const withResult = sources.filter((source) => source.result !== null && source.result !== undefined);
+  const failing = sources.filter((source) => source.error);
+  // The scheduler's own display, else its scraper's template, else a guess from the data.
+  const display =
+    preview?.display ??
+    displayFromTemplate(withResult.find((source) => source.scraper?.display_template?.length)?.scraper?.display_template) ??
+    guessDisplay(withResult.flatMap((source) => itemsOf(source.result, source.url)).slice(0, 50));
 
   return (
     <section aria-label="Bloc planificateur" className="my-4 overflow-hidden rounded-2xl border border-line-strong leading-[1.4]">
@@ -57,6 +58,7 @@ export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) =
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${error ? "bg-danger" : "bg-neon shadow-[0_0_0_4px_rgba(212,244,90,0.25)]"}`} />
           <span className="truncate">
             Planificateur · {loading ? "Chargement…" : error ? "introuvable" : preview?.title}
+            {!loading && !error && sources.length > 1 && <span className="ml-1.5 font-normal text-stone">· {sources.length} URL</span>}
           </span>
         </span>
         <span className="flex items-center gap-2">
@@ -87,23 +89,21 @@ export const SchedulerBlock = ({ schedulerId, onDelete }: SchedulerBlockProps) =
         {!loading && error && (
           <p className="px-3.5 py-4 text-danger-ink">{error}</p>
         )}
-        {!loading && !error && !preview?.latestData && (
+        {!loading && !error && withResult.length === 0 && (
           <p className="px-3.5 py-4 text-muted">
-            Aucune donnée disponible — le planificateur n’a pas encore été exécuté.
+            {sources.length === 0
+              ? "Ce planificateur ne suit encore aucune URL."
+              : "Aucune donnée disponible — le planificateur n’a pas encore été exécuté."}
           </p>
         )}
-        {!loading && !error && preview?.latestData && hasTemplate && (
-          <div className="p-3.5">
-            <ScraperTemplateRenderer
-              data={preview.latestData.response as Record<string, unknown> | Record<string, unknown>[]}
-              template={template!}
-            />
-          </div>
-        )}
-        {!loading && !error && preview?.latestData && !hasTemplate && markdownFallback && (
-          <div className="overflow-x-auto text-ink [&_table]:w-full [&_table]:min-w-[460px] [&_table]:border-collapse [&_th]:px-3.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted [&_td]:border-t [&_td]:border-line-soft [&_td]:px-3.5 [&_td]:py-2 [&_td]:text-ink-2 [&_p]:px-3.5 [&_p]:py-2 [&_a]:text-indigo-ink [&_a]:underline">
-            <Markdown remarkPlugins={[remarkGfm]}>{markdownFallback}</Markdown>
-          </div>
+        {!loading && !error && withResult.length > 0 && <SchedulerDisplayRenderer display={display} sources={withResult} />}
+        {!loading && !error && failing.length > 0 && (
+          <p
+            className="border-t border-line-soft bg-danger-tint/50 px-3.5 py-2 text-xs text-danger-ink"
+            title={failing.map((source) => `${source.url} : ${source.error}`).join("\n")}
+          >
+            {failing.length} URL en erreur au dernier passage{withResult.length > 0 ? " — derniers résultats valides affichés" : ""}.
+          </p>
         )}
       </div>
     </section>

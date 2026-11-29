@@ -260,6 +260,23 @@ describe("scheduler tools", () => {
     expect(await run("update_scheduler", { id: 1, title: "x" })).toMatchObject({ ok: false, summary: expect.stringContaining("Le planificateur 1 n’existe pas") });
   });
 
+  it("sets, validates and clears the display of a scheduler", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue(scheduler);
+    db.scrapingScheduler.findFirst.mockResolvedValue(scheduler);
+    db.scrapingScheduler.update.mockResolvedValue(scheduler);
+    const display = { layout: "cards", columns: 2, blocks: [{ type: "image", field: "img", link: "url" }, { type: "title", field: "name" }] };
+    expect(await run("update_scheduler", { id: 1, display })).toMatchObject({ ok: true, summary: "Planificateur modifié : « Veille » (affichage)" });
+    expect(db.scrapingScheduler.update).toHaveBeenCalledWith({ where: { id: 1 }, data: expect.objectContaining({ display }) });
+
+    expect(await run("update_scheduler", { id: 1, display: null }, user({ modifyScraperStatus: true }))).toMatchObject({ ok: true });
+    expect(db.scrapingScheduler.update).toHaveBeenLastCalledWith({ where: { id: 1 }, data: expect.objectContaining({ display: expect.anything() }) });
+
+    db.scrapingScheduler.update.mockClear();
+    expect(await run("update_scheduler", { id: 1, display: { blocks: [{ type: "iframe", field: "x" }] } })).toMatchObject({ ok: false, summary: expect.stringContaining("Affichage invalide") });
+    expect(db.scrapingScheduler.update).not.toHaveBeenCalled();
+    expect(await run("update_scheduler", { id: 1, display }, user({ accessScrapersPage: true }))).toMatchObject({ ok: false, summary: expect.stringContaining("modifyScraperStatus") });
+  });
+
   it("adds a URL and warns when no active scraper covers it", async () => {
     db.scrapingScheduler.findUnique.mockResolvedValue(scheduler);
     db.instanceScrape.create.mockResolvedValue({ id: 40 });

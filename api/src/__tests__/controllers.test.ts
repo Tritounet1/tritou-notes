@@ -31,6 +31,7 @@ import * as permissions from "../controllers/userPermissionsController";
 import * as ai from "../controllers/aiController";
 import { MAX_VERSIONS, MERGE_WINDOW_MS } from "../utils/documentRevision";
 import { accountFailures, ipFailures } from "../utils/failureLimiter";
+import { Prisma } from "../generated/prisma/client";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -507,15 +508,45 @@ describe("scraping resources", () => {
     await call(schedulers.updateScrapingScheduler, { status: "ACTIVATE" });
     expect(mocks.add).not.toHaveBeenCalled();
   });
-  it.each([[[]], [[{ response: { price: 4 }, scraper: { name: "shop" } }]]])("previews the latest completed scrape %j", async InstanceScrapes => {
-    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 12, title: "Prices", InstanceScrapes });
-    const ctx = await call(schedulers.getScrapingSchedulerPreview);
-    expect(ctx.json.mock.calls[0][0].latestData).toEqual(InstanceScrapes[0] ?? null);
-    expect(db.scrapingScheduler.findUnique).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ InstanceScrapes: expect.objectContaining({ where: { status: "FINISHED" }, take: 1 }) }) }));
+  it("previews every URL with its last good result and the scheduler display", async () => {
+    const display = { layout: "cards", blocks: [{ type: "title", field: "title" }] };
+    const scraper = { id: 3, name: "shop", display_template: null };
+    db.scrapingScheduler.findUnique.mockResolvedValue({
+      id: 12, title: "Prices", description: null, status: "ACTIVATE", last_run_at: null, display,
+      InstanceScrapes: [
+        { id: 1, url: "https://a.example/", status: "FINISHED", last_update: new Date("2026-11-01"), response: { url: "https://a.example/", price: 4 }, scraper },
+        { id: 2, url: "https://b.example/", status: "ERROR", last_update: new Date("2026-11-02"), response: { error: "Timeout" }, scraper },
+        { id: 3, url: "https://c.example/", status: "IN_QUEUE", last_update: new Date("2026-11-03"), response: null, scraper: null },
+      ],
+    });
+    db.instanceScrapeHistory.findFirst.mockImplementation(async ({ where }: { where: { instanceScrapeId: number } }) =>
+      where.instanceScrapeId === 2 ? { response: { price: 3 }, created_at: new Date("2026-10-30") } : null);
+    const body = (await call(schedulers.getScrapingSchedulerPreview)).json.mock.calls[0][0];
+    expect(body).toMatchObject({ id: 12, display });
+    expect(body.sources).toEqual([
+      { instanceId: 1, url: "https://a.example/", status: "FINISHED", error: null, result: { url: "https://a.example/", price: 4 }, scraped_at: new Date("2026-11-01"), scraper },
+      { instanceId: 2, url: "https://b.example/", status: "ERROR", error: "Timeout", result: { price: 3 }, scraped_at: new Date("2026-10-30"), scraper },
+      { instanceId: 3, url: "https://c.example/", status: "IN_QUEUE", error: null, result: null, scraped_at: null, scraper: null },
+    ]);
+    // The current result is used as is: no history lookup for the first URL.
+    expect(db.instanceScrapeHistory.findFirst).toHaveBeenCalledTimes(2);
+    expect(db.instanceScrapeHistory.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { instanceScrapeId: 2, status: "FINISHED" }, orderBy: { created_at: "desc" } }));
+  });
+  it("saves a validated display and clears it with null", async () => {
+    db.scrapingScheduler.findFirst.mockResolvedValue({ status: "DESACTIVATE" });
+    db.scrapingScheduler.update.mockResolvedValue({ id: 12, status: "DESACTIVATE" });
+    await call(schedulers.updateScrapingScheduler, { display: { layout: "list", blocks: [{ type: "title", field: "name", extra: 1 }] } });
+    expect(db.scrapingScheduler.update).toHaveBeenCalledWith({ where: { id: 12 }, data: expect.objectContaining({ display: { layout: "list", blocks: [{ type: "title", field: "name" }] } }) });
+    await call(schedulers.updateScrapingScheduler, { display: null });
+    expect(db.scrapingScheduler.update).toHaveBeenLastCalledWith({ where: { id: 12 }, data: expect.objectContaining({ display: Prisma.DbNull }) });
+    db.scrapingScheduler.update.mockClear();
+    const ctx = await call(schedulers.updateScrapingScheduler, { display: { layout: "html", blocks: [] } });
+    expect(ctx.next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, message: expect.stringContaining("« layout »") }));
+    expect(db.scrapingScheduler.update).not.toHaveBeenCalled();
   });
   it("returns 404 for an unknown scheduler preview", async () => {
     db.scrapingScheduler.findUnique.mockResolvedValue(null);
-    expect((await call(schedulers.getScrapingSchedulerPreview)).status).toHaveBeenCalledWith(404);
+    expect((await call(schedulers.getScrapingSchedulerPreview)).next).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
   });
 });
 

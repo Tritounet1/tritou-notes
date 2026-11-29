@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { useConfirm } from "../hooks/useConfirm";
-import { notifyDocumentsChanged } from "../utils/documentEvents";
+import { notifyDocumentsChanged, notifySchedulersChanged } from "../utils/documentEvents";
 
 interface ConversationSummary {
   id: number;
@@ -274,6 +274,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
       let reply: LiveReply = { text: "", actions: [], tool: null };
       setLive(reply);
       let afterTools = false;
+      let schedulersTouched = false;
       for await (const event of readEvents(res.body)) {
         if (event.type === "text") {
           // A new answer step after tool calls starts a new paragraph, like the saved message.
@@ -281,6 +282,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           afterTools = false;
           reply = { ...reply, text: reply.text + separator + event.text };
         } else if (event.type === "tool") {
+          if (/scheduler|scrape/.test(event.name)) schedulersTouched = true;
           reply = { ...reply, tool: event.name };
         } else if (event.type === "action") {
           afterTools = true;
@@ -289,6 +291,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           if (event.messages) setMessages(event.messages);
           if (event.changedDocumentIds?.length || event.treeChanged) notifyDocumentsChanged();
           if (event.changedDocumentIds?.length) onDocumentsChanged?.(event.changedDocumentIds);
+          if (schedulersTouched) notifySchedulersChanged();
           if (event.type === "error") setError(event.message);
           break;
         }

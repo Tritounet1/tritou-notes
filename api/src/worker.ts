@@ -14,6 +14,7 @@ import { nextCronRun } from "./utils/cronSchedule";
 import type { Prisma } from "./generated/prisma/client";
 import { guardPageRequests } from "./scraping/networkGuard";
 import { runScraperCode, ScraperTimeoutError } from "./scraping/sandbox";
+import { isScrapeResult } from "./utils/scrapeResult";
 
 assertConfig("worker", {});
 
@@ -130,13 +131,9 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 
 type InstanceRow = { id: number; url: string; response: Prisma.JsonValue | null };
 
-/** A stored response is a result unless it is an `{ error }` written by a failed run. */
-const isResult = (response: Prisma.JsonValue | null) =>
-  response !== null && !(typeof response === "object" && !Array.isArray(response) && "error" in response);
-
 /** Moves the current result to the history before it is replaced (errors are archived when they happen). */
 const archiveResult = async (instance: InstanceRow, schedulerId: number | null) => {
-  if (!isResult(instance.response)) return;
+  if (!isScrapeResult(instance.response)) return;
   await prisma.instanceScrapeHistory.create({
     data: {
       url: instance.url,

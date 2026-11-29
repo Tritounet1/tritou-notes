@@ -3,7 +3,7 @@
 A self-hosted workspace for writing notes and pulling data from the web into them — with an AI assistant that can read and edit your pages.
 
 - **Pages** — Markdown documents, spreadsheets and to-do lists, organised in folders and as a tree of sub-pages, with version history, code blocks, web-link previews and images.
-- **Scraping** — write small scrapers in JavaScript, run them on demand or on a cron schedule, and embed their live results in any page.
+- **Scraping** — write small scrapers in JavaScript, run them on demand or on a cron schedule, and embed their live results in any page, styled per scheduler as cards, an image gallery, a list or a table (set on the scheduler page or by asking the assistant).
 - **AI assistant** — chat with any model available on [OpenRouter](https://openrouter.ai): it can drive the whole app (pages, to-dos, spreadsheets, folders, scrapers, schedulers, scrape runs) within your permissions, and accepts images, PDFs and text files. `/image-ia` generates images straight into a page.
 - **MCP server** — let Claude (Code or Desktop) work with your notes and scrapers.
 - **Private by design** — no public sign-up: an administrator invites users and chooses what each of them may do.
