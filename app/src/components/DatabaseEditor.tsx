@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { parseCsv } from "../utils/importExport";
 import {
+  importRows,
   choiceTone,
   COLUMN_TYPES,
   newId,
@@ -170,6 +172,25 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false }: DatabaseEdi
           </span>
         )}
         <span className="ml-auto font-mono text-xs text-muted">{rows.length} / {db.rows.length} ligne{db.rows.length > 1 ? "s" : ""}</span>
+        {!readOnly && (
+          <label className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-2 hover:bg-chip hover:text-ink" title="Ajoute les lignes d’un CSV (colonnes reconnues par leur nom, types détectés pour les nouvelles)">
+            Importer un CSV
+            <input
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv"
+              className="sr-only"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                const csv = parseCsv(await file.text());
+                if (csv.length < 2) return;
+                // An untouched new base (no rows yet) takes the CSV's columns instead of the default ones.
+                update((draft) => importRows(draft.rows.length ? draft : { ...draft, columns: [] }, csv));
+              }}
+            />
+          </label>
+        )}
         {toolbarOpen === "filters" && (
           <div className={`${panel} left-0 top-full flex w-[min(520px,90vw)] flex-col gap-2`}>
             {filters.length === 0 && <p className="px-1 text-xs text-muted">Aucun filtre : toutes les lignes sont affichées.</p>}

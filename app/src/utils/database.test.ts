@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDatabase, visibleRows, type DatabaseData } from "./database";
+import { detectColumnType, importRows, parseDatabase, visibleRows, type DatabaseData } from "./database";
 import { databaseToCsv } from "./importExport";
 
 const db = (view: Partial<DatabaseData["view"]> = {}): DatabaseData => ({
@@ -40,5 +40,29 @@ describe("database view", () => {
   it("reads a broken page as empty and exports CSV", () => {
     expect(parseDatabase("{oops")).toEqual({ columns: [], rows: [], view: { sort: null, filters: [] } });
     expect(databaseToCsv(JSON.stringify(db()))).toBe("Nom,Statut,Prix,Échéance,Acheté\nLampe,Fait,39,2026-12-05,oui\nTable,À faire,450,2026-12-01,\nChaise,En cours,,,\n");
+  });
+});
+
+describe("CSV import into a database", () => {
+  it("detects column types", () => {
+    expect(detectColumnType(["39", "1 200,5 €", "", "-4"])).toEqual({ type: "number" });
+    expect(detectColumnType(["01/12/2026", "2026-12-05", "3/1/27"])).toEqual({ type: "date" });
+    expect(detectColumnType(["oui", "non", "x"])).toEqual({ type: "checkbox" });
+    expect(detectColumnType(["https://a.example", "http://b.example/x"])).toEqual({ type: "url" });
+    expect(detectColumnType(["Fait", "À faire", "Fait", "Fait", "À faire"])).toEqual({ type: "select", options: ["Fait", "À faire"] });
+    expect(detectColumnType(["En cours", "À faire", "Fait", "Fait", "À faire"])).toEqual({ type: "select", options: ["En cours", "À faire", "Fait"] });
+    expect(detectColumnType(["Lampe", "Table", "Chaise"])).toEqual({ type: "text" });
+  });
+
+  it("creates typed columns, then adds rows matched by column name", () => {
+    const first = importRows(parseDatabase(""), [["Nom", "Prix", "Livré le"], ["Lampe", "39", "01/12/2026"], ["Table", "450,5", ""]]);
+    expect(first.columns.map((column) => [column.name, column.type])).toEqual([["Nom", "text"], ["Prix", "number"], ["Livré le", "date"]]);
+    const prix = first.columns[1].id;
+    expect(first.rows[1].cells[prix]).toBe(450.5);
+    expect(first.rows[0].cells[first.columns[2].id]).toBe("2026-12-01");
+
+    const second = importRows(first, [["prix", "Nom", "Note"], ["12", "Vase", "fragile"]]);
+    expect(second.columns).toHaveLength(4);
+    expect(second.rows[2].cells).toMatchObject({ [prix]: 12, [first.columns[0].id]: "Vase", [second.columns[3].id]: "fragile" });
   });
 });

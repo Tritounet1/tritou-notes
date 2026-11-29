@@ -165,3 +165,82 @@ export const cellText = (value: CellValue | undefined) => (value === true ? "oui
 /** Colour of a select choice (stable per position). */
 export const CHOICE_TONES = ["bg-indigo-tint text-indigo-ink", "bg-coral-tint text-coral-ink", "bg-neon-tint text-neon-ink", "bg-chip text-ink-2", "bg-danger-tint text-danger-ink", "bg-indigo-soft text-indigo-ink"];
 export const choiceTone = (column: DbColumn, choice: string) => CHOICE_TONES[Math.max(0, (column.options ?? []).indexOf(choice)) % CHOICE_TONES.length];
+
+// ---- CSV import ----
+
+const NUMBER_TEXT = /^[-+]?[\d\s\u00a0\u202f]*\d([.,]\d+)?\s*(€|\$|£|%)?$/;
+const TRUTHY = /^(oui|yes|true|vrai|x|✓|✔|1)$/i;
+const BOOLEAN_TEXT = /^(oui|non|yes|no|true|false|vrai|faux|x|✓|✔|1|0)$/i;
+
+/** "1 200,5 €" → 1200.5 (null when it is not a number). */
+export const parseNumber = (text: string) => {
+  if (!NUMBER_TEXT.test(text.trim())) return null;
+  const number = Number(text.replace(/[^\d,.\-+]/g, "").replace(",", "."));
+  return Number.isFinite(number) ? number : null;
+};
+
+/** "2026-12-01", "01/12/2026", "1/12/26", "2026-12-01T10:00" → "2026-12-01" (day first, French style). */
+export const parseDate = (text: string) => {
+  const value = text.trim();
+  let match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(value);
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(value);
+  if (!match) return null;
+  const [day, month] = [Number(match[1]), Number(match[2])];
+  const year = match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
+/** The type that fits every non-empty value of a column. */
+export const detectColumnType = (values: string[]): { type: ColumnType; options?: string[] } => {
+  const filled = values.map((value) => value.trim()).filter(Boolean);
+  if (!filled.length) return { type: "text" };
+  if (filled.every((value) => BOOLEAN_TEXT.test(value))) return { type: "checkbox" };
+  if (filled.every((value) => parseNumber(value) !== null)) return { type: "number" };
+  if (filled.every((value) => parseDate(value) !== null)) return { type: "date" };
+  if (filled.every((value) => /^https?:\/\/\S+$/i.test(value))) return { type: "url" };
+  // Few values repeated many times: a select (status, category…).
+  const distinct = [...new Set(filled)];
+  if (filled.length >= 3 && distinct.length <= 12 && distinct.length < filled.length && distinct.length <= Math.max(2, filled.length * 0.7) && distinct.every((value) => value.length <= 40)) return { type: "select", options: distinct };
+  return { type: "text" };
+};
+
+/** A cell's text read with its column's type. */
+export const castText = (type: ColumnType, text: string): CellValue => {
+  const value = text.trim();
+  if (!value) return null;
+  if (type === "number") return parseNumber(value);
+  if (type === "date") return parseDate(value);
+  if (type === "checkbox") return TRUTHY.test(value);
+  return value;
+};
+
+/**
+ * CSV rows (header first) into a database. Columns are matched by name with the existing ones
+ * (their type is kept); new columns get the type their values fit; rows are added after.
+ */
+export const importRows = (existing: DatabaseData, rows: string[][]): DatabaseData => {
+  const [header = [], ...body] = rows;
+  const columns = [...existing.columns.map((column) => ({ ...column }))];
+  const mapping = header.map((name, index) => {
+    const label = name.trim() || `Colonne ${index + 1}`;
+    const known = columns.find((column) => column.name.trim().toLowerCase() === label.toLowerCase());
+    if (known) return known;
+    const detected = detectColumnType(body.map((row) => row[index] ?? ""));
+    const column: DbColumn = { id: newId(), name: label, ...detected };
+    columns.push(column);
+    return column;
+  });
+  const added = body.map((row) => {
+    const cells: Record<string, CellValue> = {};
+    mapping.forEach((column, index) => {
+      const value = castText(column.type, row[index] ?? "");
+      if (value === null) return;
+      if (column.type === "select" && typeof value === "string" && !column.options?.includes(value)) column.options = [...(column.options ?? []), value];
+      cells[column.id] = value;
+    });
+    return { id: newId(), cells };
+  });
+  return { ...existing, columns, rows: [...existing.rows, ...added] };
+};

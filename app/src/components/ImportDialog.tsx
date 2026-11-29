@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { serializeDocumentImage } from "../utils/documentImages";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
+import { importRows, parseDatabase } from "../utils/database";
 import { csvToCells, parseCsv, planImport, resolvePath, rewriteImported, type ImportFile } from "../utils/importExport";
 import { Dialog } from "./Dialog";
 
@@ -38,6 +39,8 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // CSV files (Notion databases too) become databases by default, or spreadsheets.
+  const [csvAs, setCsvAs] = useState<"DATABASE" | "EXCEL">("DATABASE");
 
   const run = async () => {
     setBusy(true);
@@ -54,7 +57,7 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
         const parentId = node.parent ? ids.get(node.parent) : undefined;
         const res = await apiFetch("/api/documents", {
           method: "POST",
-          body: JSON.stringify({ title: node.title.slice(0, 200), type: node.kind === "csv" ? "EXCEL" : "TEXT", ...(parentId && { parentId }) }),
+          body: JSON.stringify({ title: node.title.slice(0, 200), type: node.kind === "csv" ? csvAs : "TEXT", ...(parentId && { parentId }) }),
         });
         if (!res.ok) throw new Error(`Création impossible : ${node.title}`);
         ids.set(node.path, (await res.json()).id);
@@ -65,7 +68,7 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
         const id = ids.get(node.path)!;
         let text: string;
         if (node.kind === "csv") {
-          text = JSON.stringify(csvToCells(parseCsv(node.content)));
+          text = JSON.stringify(csvAs === "DATABASE" ? importRows(parseDatabase(""), parseCsv(node.content)) : csvToCells(parseCsv(node.content)));
         } else {
           const uploaded = new Map<string, string>();
           const refs = [...node.content.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((match) => match[1]).filter((href) => !/^https?:/i.test(href));
@@ -103,7 +106,7 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
       <div className="flex flex-col gap-1">
         <h2 id="import-title" className="section-title">Importer</h2>
         <p className="text-[13px] text-muted">
-          Fichiers Markdown (.md), tableaux CSV (deviennent des tableurs) ou un export Notion (.zip « Markdown & CSV ») : pages, sous-pages, liens entre elles et images.
+          Fichiers Markdown (.md), tableaux CSV ou un export Notion (.zip « Markdown & CSV ») : pages, sous-pages, liens entre elles, images et bases de données.
         </p>
       </div>
       <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-2 hover:border-indigo hover:bg-indigo-tint/40">
@@ -111,6 +114,16 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
         <span className="font-medium text-ink">{files.length ? `${files.length} fichier${files.length > 1 ? "s" : ""} sélectionné${files.length > 1 ? "s" : ""}` : "Choisir des fichiers"}</span>
         <span className="text-xs text-muted">{files.map((file) => file.name).join(", ") || ".md, .csv ou .zip"}</span>
       </label>
+      <fieldset className="flex flex-wrap items-center gap-3 text-[13px] text-ink-2">
+        <legend className="sr-only">Les fichiers CSV deviennent</legend>
+        <span>Les CSV deviennent :</span>
+        {([["DATABASE", "des bases de données"], ["EXCEL", "des tableurs"]] as const).map(([value, label]) => (
+          <label key={value} className="flex cursor-pointer items-center gap-1.5">
+            <input type="radio" name="csv-as" checked={csvAs === value} onChange={() => setCsvAs(value)} className="accent-[var(--color-indigo)]" />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       {progress && <p role="status" className="text-sm text-ink-2">{progress}</p>}
       {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
       <div className="flex justify-end gap-2">
