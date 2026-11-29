@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { SchedulerAlerts } from "./components/SchedulerAlerts";
+import { SchedulerChanges } from "./components/SchedulerChanges";
 import { SchedulerDisplayEditor } from "./components/SchedulerDisplayEditor";
 import { useDebounce } from "./hooks/useDebounce";
 import { useAuth } from "./hooks/useAuth";
@@ -521,6 +522,7 @@ export const ScrapingSchedulerPage = () => {
         </aside>
       </div>
 
+      <SchedulerChanges schedulerId={Number(id)} refreshKey={scheduler?.last_run_at} />
       <SchedulerAlerts schedulerId={Number(id)} />
 
       <SchedulerDisplayEditor schedulerId={Number(id)} />

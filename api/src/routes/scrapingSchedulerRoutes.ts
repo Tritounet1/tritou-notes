@@ -9,11 +9,29 @@ import {
   updateScrapingScheduler,
 } from "../controllers/scrapingSchedulerController";
 import { requirePermission } from "../middlewares/permissionsMiddleware";
+import { schedulerChanges, schedulerHistoryCsv } from "../services/changesService";
 
 const router = Router();
 
 router.get("/", requirePermission("accessScrapersPage"), getScrapingScheduler);
 router.get("/:id/preview", requirePermission("accessScrapersPage"), getScrapingSchedulerPreview);
+router.get("/:id/changes", requirePermission("accessScrapersPage"), async (req, res, next) => {
+  try {
+    res.json(await schedulerChanges(parseInt(String(req.params.id), 10)));
+  } catch (error) {
+    next(error);
+  }
+});
+router.get("/:id/history.csv", requirePermission("accessScrapersPage"), async (req, res, next) => {
+  try {
+    const csv = await schedulerHistoryCsv(parseInt(String(req.params.id), 10));
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="planificateur-${parseInt(String(req.params.id), 10)}.csv"`);
+    res.send("\uFEFF" + csv);
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/:id", requirePermission("accessScrapersPage"), getScrapingSchedulerById);
 router.post("/", requirePermission("modifyScraperStatus"), createScrapingScheduler);
 // Running scrapes: same permission as launching one by hand (useScraper).

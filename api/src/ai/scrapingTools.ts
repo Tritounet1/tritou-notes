@@ -5,6 +5,7 @@ import { assertScrapableUrl } from "../scraping/networkGuard";
 import { createInstance } from "../services/instanceService";
 import { assertValidCron, deleteScheduler, runSchedulerNow, updateScheduler } from "../services/schedulerService";
 import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
+import { schedulerChanges } from "../services/changesService";
 import { ALERT_OPERATORS, describeAlert, parseAlert } from "../services/alertService";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type Tool, type ToolContext } from "./toolKit";
 
@@ -202,6 +203,21 @@ export const scrapingTools: Record<string, Tool> = {
         output: schedulers.map(({ _count, ...s }) => ({ ...s, urls: _count.InstanceScrapes })),
         summary: `${count(schedulers.length, "planificateur")} listé${schedulers.length > 1 ? "s" : ""}`,
       };
+    },
+  },
+
+  scheduler_changes: {
+    definition: {
+      name: "scheduler_changes",
+      description:
+        "Ce que la dernière exécution d’un planificateur a changé, URL par URL, par rapport à la précédente : éléments apparus, disparus, et champs modifiés (avec la variation en % des nombres, ex. un prix).",
+      parameters: { type: "object", properties: { id: { type: "integer", description: "Id du planificateur" } }, required: ["id"] },
+    },
+    run: async ({ id }, ctx) => {
+      requirePermission(ctx, "accessScrapersPage");
+      const changes = await schedulerChanges(positiveInt(id, "planificateur"));
+      const totals = changes.urls.reduce((sum, url) => ({ added: sum.added + url.added.length, removed: sum.removed + url.removed.length, changed: sum.changed + url.changed.length }), { added: 0, removed: 0, changed: 0 });
+      return { output: changes, summary: `Changements de ${label(changes.title)} : ${totals.added} nouveau(x), ${totals.removed} disparu(s), ${totals.changed} modifié(s)` };
     },
   },
 
