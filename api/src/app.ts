@@ -1,3 +1,4 @@
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
@@ -38,6 +39,20 @@ app.use(
   cors({
     origin: config.frontendUrl,
     credentials: true,
+    // Browsers keep the preflight answer (Chrome caps it at 2 h): one OPTIONS per route, not per call.
+    maxAge: 7200,
+  }),
+);
+
+// Compressed JSON (page lists, scheduler results…). Streams are never buffered: server-sent
+// events (assistant replies) and the MCP transport go out as they are written.
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.path === "/mcp" || /^\/api\/ai\/conversations\/[^/]+\/messages$/.test(req.path)) return false;
+      if (String(res.getHeader("Content-Type") ?? "").startsWith("text/event-stream")) return false;
+      return compression.filter(req, res);
+    },
   }),
 );
 

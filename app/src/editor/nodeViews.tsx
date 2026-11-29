@@ -1,6 +1,5 @@
 import { NodeViewWrapper, type Editor, type NodeViewProps } from "@tiptap/react";
-import { useContext } from "react";
-import { CodeBlock } from "../components/CodeBlock";
+import { lazy, Suspense, useContext } from "react";
 import { ImageBlock } from "../components/ImageBlock";
 import { SchedulerBlock } from "../components/SchedulerBlock";
 import { SubPageBlock } from "../components/SubPageBlock";
@@ -12,6 +11,9 @@ import { embedKind } from "./markdownNodes";
 
 // React views of the app blocks inside the editor: the same components as before, now edited
 // in place. They are atoms: ProseMirror moves, selects and deletes them as a whole.
+
+// CodeMirror is only downloaded when a page shows a code block.
+const CodeBlock = lazy(() => import("../components/CodeBlock").then((module) => ({ default: module.CodeBlock })));
 
 /** Resumes writing on the line after a block (a paragraph is added when there is none). */
 const focusAfter = (editor: Editor, getPos: NodeViewProps["getPos"], size: number) => {
@@ -95,6 +97,7 @@ export const CodeFenceView = ({ node, editor, updateAttributes, deleteNode, getP
         }
       }}
     >
+      <Suspense fallback={<pre className="my-4 min-h-24 rounded-[14px] bg-code px-5 py-4 font-mono text-[13px] text-code-ink">{String(node.attrs.code ?? "")}</pre>}>
       <CodeBlock
         value={String(node.attrs.code ?? "")}
         language={String(node.attrs.language ?? "")}
@@ -104,6 +107,7 @@ export const CodeFenceView = ({ node, editor, updateAttributes, deleteNode, getP
         onChange={editable ? (code, language) => updateAttributes({ code, language }) : undefined}
         onDelete={editable ? deleteNode : undefined}
       />
+      </Suspense>
     </NodeViewWrapper>
   );
 };

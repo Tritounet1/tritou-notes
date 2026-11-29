@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
+import { fetchOnce } from "../utils/prefetch";
 import type { SubPage } from "../components/SubPageBlock";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { useDebouncedAction } from "./useDebounce";
@@ -47,7 +48,7 @@ export const useDocumentPersistence = (id: string | undefined) => {
   useEffect(() => {
     const fetchDocument = async () => {
       try {
-        const response = await apiFetch(`/api/documents/${id}`);
+        const response = await fetchOnce(`/api/documents/${id}`);
         if (!response.ok) {
           throw new Error("Document non trouvé");
         }

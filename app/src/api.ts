@@ -5,7 +5,9 @@ export async function apiFetch(
   options: RequestInit = {},
 ): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+  // Only requests with a JSON body declare it: a GET without Content-Type is a "simple"
+  // cross-origin request, so the browser sends it without a preflight (OPTIONS) round trip.
+  if (typeof options.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 

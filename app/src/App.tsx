@@ -3,24 +3,55 @@ import { AuthProvider } from "./components/AuthProvider";
 import { Navigation } from "./components/Navigation";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./hooks/useAuth";
+import { prefetch } from "./utils/prefetch";
+import { preloadable } from "./utils/preloadable";
+import { TextDocumentEditor } from "./editor/lazyEditor";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 // Each page is its own chunk: a reader of a public page does not download CodeMirror,
 // the scraping pages or the admin screens.
-const AdminAuthPage = lazy(() => import("./AdminAuthPage").then((module) => ({ default: module.AdminAuthPage })));
-const Dashboard = lazy(() => import("./Dashboard").then((module) => ({ default: module.Dashboard })));
-const DocumentPage = lazy(() => import("./DocumentPage").then((module) => ({ default: module.DocumentPage })));
-const InstancesScrapePage = lazy(() => import("./InstancesScrapePage").then((module) => ({ default: module.InstancesScrapePage })));
-const Loginpage = lazy(() => import("./LoginPage").then((module) => ({ default: module.Loginpage })));
-const RegisterPage = lazy(() => import("./RegisterPage").then((module) => ({ default: module.RegisterPage })));
-const ScraperPage = lazy(() => import("./ScraperPage").then((module) => ({ default: module.ScraperPage })));
-const ScrapersPage = lazy(() => import("./ScrapersPage").then((module) => ({ default: module.ScrapersPage })));
-const ScrapingSchedulerPage = lazy(() => import("./ScrapingSchedulerPage").then((module) => ({ default: module.ScrapingSchedulerPage })));
-const ScrapingSchedulersPage = lazy(() => import("./ScrapingSchedulersPage").then((module) => ({ default: module.ScrapingSchedulersPage })));
-const UserPage = lazy(() => import("./UserPage").then((module) => ({ default: module.UserPage })));
-const UsersPage = lazy(() => import("./UsersPage").then((module) => ({ default: module.UsersPage })));
-const SettingsPage = lazy(() => import("./SettingsPage").then((module) => ({ default: module.SettingsPage })));
-const AssistantPage = lazy(() => import("./AssistantPage").then((module) => ({ default: module.AssistantPage })));
+const AdminAuthPage = preloadable(() => import("./AdminAuthPage"), (module) => module.AdminAuthPage);
+const Dashboard = preloadable(() => import("./Dashboard"), (module) => module.Dashboard);
+const DocumentPage = preloadable(() => import("./DocumentPage"), (module) => module.DocumentPage);
+const InstancesScrapePage = preloadable(() => import("./InstancesScrapePage"), (module) => module.InstancesScrapePage);
+const Loginpage = preloadable(() => import("./LoginPage"), (module) => module.Loginpage);
+const RegisterPage = preloadable(() => import("./RegisterPage"), (module) => module.RegisterPage);
+const ScraperPage = preloadable(() => import("./ScraperPage"), (module) => module.ScraperPage);
+const ScrapersPage = preloadable(() => import("./ScrapersPage"), (module) => module.ScrapersPage);
+const ScrapingSchedulerPage = preloadable(() => import("./ScrapingSchedulerPage"), (module) => module.ScrapingSchedulerPage);
+const ScrapingSchedulersPage = preloadable(() => import("./ScrapingSchedulersPage"), (module) => module.ScrapingSchedulersPage);
+const UserPage = preloadable(() => import("./UserPage"), (module) => module.UserPage);
+const UsersPage = preloadable(() => import("./UsersPage"), (module) => module.UsersPage);
+const SettingsPage = preloadable(() => import("./SettingsPage"), (module) => module.SettingsPage);
+const AssistantPage = preloadable(() => import("./AssistantPage"), (module) => module.AssistantPage);
+
+/**
+ * The chunk of the page being opened starts downloading with the app, in parallel with the
+ * session check (/auth/me), instead of after it; so does a document's data.
+ */
+const ROUTE_CHUNKS: [RegExp, { preload: () => Promise<unknown> }][] = [
+  [/^\/(dashboard)?$/, Dashboard],
+  [/^\/document\//, DocumentPage],
+  [/^\/instances/, InstancesScrapePage],
+  [/^\/login/, Loginpage],
+  [/^\/register/, RegisterPage],
+  [/^\/admin-auth/, AdminAuthPage],
+  [/^\/scraper\//, ScraperPage],
+  [/^\/scrapers/, ScrapersPage],
+  [/^\/scraping-scheduler\//, ScrapingSchedulerPage],
+  [/^\/scraping-schedulers/, ScrapingSchedulersPage],
+  [/^\/user\//, UserPage],
+  [/^\/users/, UsersPage],
+  [/^\/settings/, SettingsPage],
+  [/^\/assistant/, AssistantPage],
+];
+void ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1].preload().catch(() => {});
+const openedDocument = window.location.pathname.match(/^\/document\/(\d+)/)?.[1];
+if (openedDocument) {
+  prefetch(`/api/documents/${openedDocument}`);
+  void TextDocumentEditor.preload().catch(() => {});
+}
+
 const CommandPalette = lazy(() => import("./components/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 
 // One DocumentPage per document: switching between sub-pages remounts it, which
@@ -51,6 +82,14 @@ const Shell = ({ children }: { children: ReactNode }) => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isAuthenticated]);
+
+  // The other pages load in the background once the first one is shown: following a link
+  // then never waits for a chunk.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1500));
+    idle(() => ROUTE_CHUNKS.forEach(([, page]) => void page.preload().catch(() => {})));
   }, [isAuthenticated]);
 
   if (!isAuthenticated) return <>{children}</>;

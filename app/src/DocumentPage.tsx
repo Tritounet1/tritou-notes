@@ -1,7 +1,6 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
-import { AiChat } from "./components/AiChat";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { MovePageModal, type PageLocation } from "./components/MovePageModal";
 import { SpreadsheetEditor } from "./components/SpreadsheetEditor";
@@ -12,6 +11,7 @@ import { useAuth } from "./hooks/useAuth";
 import { useConfirm } from "./hooks/useConfirm";
 import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
 import { docTypeStyles } from "./utils/docTypes";
+import { TextDocumentEditor } from "./editor/lazyEditor";
 import { notifyDocumentsChanged } from "./utils/documentEvents";
 
 const docTypeIcons = {
@@ -22,8 +22,10 @@ const docTypeIcons = {
 
 const NO_SUB_PAGES: SubPage[] = [];
 
-// The rich text editor (TipTap) is only loaded for text pages.
-const TextDocumentEditor = lazy(() => import("./editor/TextDocumentEditor").then((module) => ({ default: module.TextDocumentEditor })));
+// The rich text editor (TipTap) is only loaded for text pages; the assistant when its panel opens.
+const AiChat = lazy(() => import("./components/AiChat").then((module) => ({ default: module.AiChat })));
+// Most pages are text pages: the editor downloads while the page itself is being fetched.
+void TextDocumentEditor.preload().catch(() => {});
 
 export const DocumentPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -269,20 +271,18 @@ export const DocumentPage = () => {
 
           {document.type === "TEXT" && (
             <div className="pb-20">
-              <Suspense fallback={<p className="text-muted">Chargement de l’éditeur…</p>}>
-                <TextDocumentEditor
-                  key={`${document.id}-${loadedVersion}`}
-                  ref={editorRef}
-                  documentId={document.id}
-                  markdown={text}
-                  editable={canModify}
-                  canUseAi={canUseAi}
-                  subPages={subPages}
-                  onChange={handleTextChange}
-                  onCreateSubPage={createChildPage}
-                  onOpenPage={(pageId) => navigate(`/document/${pageId}`)}
-                />
-              </Suspense>
+              <TextDocumentEditor
+                key={`${document.id}-${loadedVersion}`}
+                ref={editorRef}
+                documentId={document.id}
+                markdown={text}
+                editable={canModify}
+                canUseAi={canUseAi}
+                subPages={subPages}
+                onChange={handleTextChange}
+                onCreateSubPage={createChildPage}
+                onOpenPage={(pageId) => navigate(`/document/${pageId}`)}
+              />
             </div>
           )}
         </div>
@@ -319,12 +319,14 @@ export const DocumentPage = () => {
       {/* AI Chat Panel */}
       {canUseAi && showAiChat && (
         <aside aria-label="Assistant IA" className="flex min-h-[520px] min-w-0 flex-[1_1_340px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:border-t-0 xl:border-l">
-          <AiChat
-            documentId={document.id}
-            variant="panel"
-            onClose={() => setShowAiChat(false)}
-            onDocumentsChanged={(ids) => ids.includes(document.id) && handleExternalChange()}
-          />
+          <Suspense fallback={<p className="m-auto text-sm text-muted">Chargement de l’assistant…</p>}>
+            <AiChat
+              documentId={document.id}
+              variant="panel"
+              onClose={() => setShowAiChat(false)}
+              onDocumentsChanged={(ids) => ids.includes(document.id) && handleExternalChange()}
+            />
+          </Suspense>
         </aside>
       )}
 
