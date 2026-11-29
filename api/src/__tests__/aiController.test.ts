@@ -5,6 +5,7 @@ vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helper
 const mocks = vi.hoisted(() => ({
   runTurn: vi.fn(),
   toDisplayMessages: vi.fn(),
+  conversationTitle: vi.fn(),
   getAiConfig: vi.fn(),
   listTextModels: vi.fn(),
   listImageModels: vi.fn(),
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   storeImage: vi.fn(),
   removeImage: vi.fn(),
 }));
-vi.mock("../ai/agent", () => ({ runTurn: mocks.runTurn, toDisplayMessages: mocks.toDisplayMessages }));
+vi.mock("../ai/agent", () => ({ runTurn: mocks.runTurn, toDisplayMessages: mocks.toDisplayMessages, conversationTitle: mocks.conversationTitle }));
 vi.mock("../ai/openrouter", () => ({
   getAiConfig: mocks.getAiConfig,
   listTextModels: mocks.listTextModels,
@@ -51,6 +52,7 @@ beforeEach(() => {
   mocks.getAiConfig.mockResolvedValue(config);
   mocks.toDisplayMessages.mockImplementation((rows: unknown[]) => rows.map((row) => ({ shown: row })));
   mocks.runTurn.mockResolvedValue(undefined);
+  mocks.conversationTitle.mockResolvedValue(null);
   aiMessageBudget.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -259,6 +261,26 @@ describe("sendMessage", () => {
       { type: "done", messages: [{ shown: { id: 1 } }], changedDocumentIds: [3], treeChanged: true },
     ]);
     expect(res.end).toHaveBeenCalled();
+  });
+
+  it("gives a new conversation the short title written by the model, sent with done", async () => {
+    const { res, events } = streamingResponse();
+    mocks.runTurn.mockResolvedValue(undefined);
+    mocks.conversationTitle.mockResolvedValue("Suivi du prix Apple Watch");
+    db.conversation.update.mockImplementation(async ({ data }: { data: { title?: string } }) => ({ id: 12, title: data.title ?? "x" }));
+    db.aiMessage.findMany.mockResolvedValue([]);
+    await send({ text: "Peux-tu suivre le prix de l’Apple Watch tous les jours ?" }, res);
+    expect(db.conversation.update).toHaveBeenCalledWith({ where: { id: 12 }, data: { title: "Suivi du prix Apple Watch" } });
+    expect(events().slice(-1)[0]).toMatchObject({ type: "done", title: "Suivi du prix Apple Watch" });
+  });
+
+  it("keeps the first words when the model gives no title", async () => {
+    const { res, events } = streamingResponse();
+    mocks.runTurn.mockResolvedValue(undefined);
+    mocks.conversationTitle.mockRejectedValue(new Error("model down"));
+    db.aiMessage.findMany.mockResolvedValue([]);
+    await send({ text: "Bonjour" }, res);
+    expect(events().slice(-1)[0]).not.toHaveProperty("title");
   });
 
   it("keeps an existing title", async () => {

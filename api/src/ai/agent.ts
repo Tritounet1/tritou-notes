@@ -1,6 +1,6 @@
 import { prisma } from "../config/prismaClient";
 import type { AiRole, Prisma } from "../generated/prisma/client";
-import { chatCompletion, type AiConfig, type ChatMessage, type ContentPart } from "./openrouter";
+import { chatCompletion, completeText, type AiConfig, type ChatMessage, type ContentPart } from "./openrouter";
 import { runTool, toolDefinitions, type ToolContext } from "./tools";
 
 /** Model calls per user message; each call may run several tools. */
@@ -218,4 +218,17 @@ export const runTurn = async ({
     }
   }
   await save({ role: "assistant", content: "J’ai atteint la limite d’actions pour ce message. Dis « continue » pour que je poursuive." });
+};
+
+/** A short title (a few words) for a conversation, from its first message. */
+export const conversationTitle = async (config: AiConfig, firstMessage: string, signal?: AbortSignal) => {
+  const answer = await completeText(config, [
+    {
+      role: "system",
+      content: "Donne un titre court (2 à 6 mots, en français, sans guillemets ni ponctuation finale) qui résume la demande de l’utilisateur. Réponds uniquement par le titre.",
+    },
+    { role: "user", content: firstMessage.slice(0, 2_000) },
+  ], { maxTokens: 30, signal });
+  const title = answer.split("\n").map((line) => line.trim()).find(Boolean)?.replace(/^["«“'*#\s]+|["»”'*.\s]+$/g, "").slice(0, 80) ?? "";
+  return title.length >= 2 ? title : null;
 };

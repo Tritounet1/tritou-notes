@@ -47,7 +47,7 @@ type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string }
   | { type: "action"; summary: string; ok: boolean }
-  | { type: "done"; messages: DisplayMessage[]; changedDocumentIds: number[]; treeChanged?: boolean }
+  | { type: "done"; messages: DisplayMessage[]; changedDocumentIds: number[]; treeChanged?: boolean; title?: string }
   | { type: "error"; message: string; messages?: DisplayMessage[]; changedDocumentIds?: number[]; treeChanged?: boolean };
 
 const TOOL_LABELS: Record<string, string> = {
@@ -350,6 +350,11 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
           reply = { ...reply, tool: null, actions: [...reply.actions, { summary: event.summary, ok: event.ok }] };
         } else {
           if (event.messages) setMessages(event.messages);
+          // Short title written by the model for a new conversation.
+          if (event.type === "done" && event.title) {
+            const title = event.title;
+            setConversations((list) => list.map((c) => (c.id === conversationId ? { ...c, title } : c)));
+          }
           if (event.changedDocumentIds?.length || event.treeChanged) notifyDocumentsChanged();
           if (event.changedDocumentIds?.length) onDocumentsChanged?.(event.changedDocumentIds);
           if (schedulersTouched) notifySchedulersChanged();

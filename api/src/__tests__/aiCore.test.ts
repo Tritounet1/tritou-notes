@@ -3,7 +3,7 @@ import { db, resetDatabase } from "./helpers/database";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 vi.mock("../utils/utils", () => ({ decrypt: (value: string) => `plain:${value}`, encrypt: (value: string) => value }));
 import { MCP_INSTRUCTIONS } from "../mcp/server";
-import { buildSystemPrompt, compactHistory, HISTORY_BUDGET_CHARS, MAX_STEPS, repairHistory, runTurn, toDisplayMessages, withoutAttachments } from "../ai/agent";
+import { buildSystemPrompt, conversationTitle, compactHistory, HISTORY_BUDGET_CHARS, MAX_STEPS, repairHistory, runTurn, toDisplayMessages, withoutAttachments } from "../ai/agent";
 import { attachmentToPart } from "../ai/attachments";
 import { chatCompletion, generateImage, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
 import type { ToolContext } from "../ai/tools";
@@ -334,5 +334,17 @@ describe("attachmentToPart", () => {
   });
   it("rejects a missing data URL", () => {
     expect(() => attachmentToPart({ name: "x", data: undefined as unknown as string })).toThrow(expect.objectContaining({ status: 400, message: "Fichier illisible : x" }));
+  });
+});
+
+describe("conversationTitle", () => {
+  it("asks for a few words and cleans the answer", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "« Suivi du prix Apple Watch. »\n" } }] })));
+    vi.stubGlobal("fetch", fetch);
+    expect(await conversationTitle({ apiKey: "k", textModel: "m", imageModel: null }, "Suis le prix")).toBe("Suivi du prix Apple Watch");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ model: "m", max_tokens: 30, stream: false });
+    fetch.mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: "" } }] })));
+    expect(await conversationTitle({ apiKey: "k", textModel: "m", imageModel: null }, "x")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

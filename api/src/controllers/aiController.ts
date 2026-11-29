@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
-import { runTurn, toDisplayMessages } from "../ai/agent";
+import { conversationTitle, runTurn, toDisplayMessages } from "../ai/agent";
 import { attachmentToPart, MAX_ATTACHMENTS, type Attachment } from "../ai/attachments";
 import type { ToolContext } from "../ai/toolKit";
 import { generateImage as generateWithOpenRouter, getAiConfig, listImageModels, listTextModels } from "../ai/openrouter";
@@ -153,9 +153,15 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
     locked = conversation.id;
     aiMessageBudget.fail(`user:${req.user.id}`);
 
-    if (conversation.title === "Nouvelle conversation" && text) {
-      await prisma.conversation.update({ where: { id: conversation.id }, data: { title: text.slice(0, 60) } });
-    }
+    // A new conversation is first titled after its message, then the model gives it a short
+    // title while it answers (sent with `done`); without one, the first words stay.
+    const isNew = conversation.title === "Nouvelle conversation" && Boolean(text);
+    if (isNew) await prisma.conversation.update({ where: { id: conversation.id }, data: { title: text.slice(0, 60) } });
+    const titling = isNew
+      ? conversationTitle(config, text)
+          .then(async (title) => (title ? (await prisma.conversation.update({ where: { id: conversation.id }, data: { title } })).title : null))
+          .catch(() => null)
+      : Promise.resolve(null);
 
     res.status(200).set({
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -188,7 +194,8 @@ export const sendMessage = async (req: Request<{ id: string }>, res: Response, n
         emit: send,
         signal: abort.signal,
       });
-      send({ type: "done", ...(await finish()) });
+      const title = await titling;
+      send({ type: "done", ...(await finish()), ...(title && { title }) });
     } catch (error) {
       if (!abort.signal.aborted) {
         console.error(error);
