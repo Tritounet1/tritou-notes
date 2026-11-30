@@ -6,6 +6,7 @@ import { createInstance } from "../services/instanceService";
 import { scrapeQueue } from "../config/queue";
 import { assertValidCron, deleteScheduler, runSchedulerNow, updateScheduler } from "../services/schedulerService";
 import { DISPLAY_GUIDE } from "../utils/schedulerDisplay";
+import { MAX_PAGES, parsePagination } from "../utils/pagination";
 import { schedulerChanges } from "../services/changesService";
 import { ALERT_OPERATORS, describeAlert, parseAlert } from "../services/alertService";
 import { count, label, positiveInt, requireAdmin, requirePermission, string, ToolError, type Tool, type ToolContext } from "./toolKit";
@@ -79,6 +80,13 @@ const scraperData = (args: Record<string, unknown>, ctx: ToolContext, currentCod
     ...(args.description !== undefined && { description: String(args.description ?? "") }),
     ...(args.code !== undefined && { code: string(args.code, "code", { allowEmpty: true }) }),
     ...(args.browser !== undefined && { browser: Boolean(args.browser) }),
+    ...(() => {
+      try {
+        return parsePagination(args);
+      } catch (error) {
+        throw new ToolError((error as Error).message);
+      }
+    })(),
     ...(args.base_url !== undefined && { base_url: origins(args.base_url) }),
     ...(args.display_template !== undefined && { display_template: template(args.display_template) }),
     ...(args.status !== undefined && { status: scraperStatus(args.status) }),
@@ -86,7 +94,7 @@ const scraperData = (args: Record<string, unknown>, ctx: ToolContext, currentCod
 };
 
 const FIELD_LABELS: Record<string, string> = {
-  name: "nom", description: "description", code: "code", browser: "navigateur", base_url: "sites", display_template: "template", status: "statut", display: "affichage",
+  name: "nom", description: "description", code: "code", browser: "navigateur", next_page_selector: "pagination", max_pages: "pages", base_url: "sites", display_template: "template", status: "statut", display: "affichage",
   title: "titre", cron_expression: "cron",
 };
 /** "(statut, cron)": which fields a tool call changed, shown in the chat for transparency. */
@@ -101,6 +109,8 @@ const scraperFields = {
   base_url: { type: "array", items: { type: "string" }, description: "Sites gérés, ex. [\"https://www.amazon.fr\"] (seule l’origine compte)" },
   code: { type: "string", description: "Code du scraper (voir le format dans la description de l’outil)" },
   browser: { type: "boolean", description: "true : exécute le JavaScript de la page avant le scraping (pages dynamiques) ; false : HTML tel que servi, plus rapide" },
+  next_page_selector: { type: ["string", "null"], description: "Pagination : sélecteur CSS du lien « page suivante » (ex. \"a.next\", \"li.next > a\") ; le code doit alors renvoyer un tableau, les pages sont concaténées" },
+  max_pages: { type: "integer", description: `Pagination : pages suivies au plus (1 à ${MAX_PAGES}, 1 par défaut)` },
   display_template: {
     type: "array",
     items: {

@@ -1,4 +1,5 @@
 import { javascript } from "@codemirror/lang-javascript";
+import { ScraperPagination } from "./components/ScraperPagination";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
 import CodeMirror from "@uiw/react-codemirror";
 import { useCallback, useEffect, useState } from "react";
@@ -69,7 +70,7 @@ const CLOSE_PATH = "M6 18 18 6M6 6l12 12";
 export const ScraperPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, hasPermission } = useAuth();
   const [confirm, confirmDialog] = useConfirm();
   const [scraper, setScraper] = useState<Scraper | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,6 +81,7 @@ export const ScraperPage = () => {
   const [description, setDescription] = useState("");
   const [code, setCode] = useState("");
   const [browser, setBrowser] = useState(false);
+  const [pagination, setPagination] = useState<{ selector: string | null; maxPages: number } | null>(null);
   const [baseUrls, setBaseUrls] = useState<string[]>([]);
   const [newUrl, setNewUrl] = useState("");
   const [status, setStatus] = useState("draft");
@@ -99,6 +101,7 @@ export const ScraperPage = () => {
         setDescription(data.description || "");
         setCode(data.code || "");
         setBrowser(data.browser ?? false);
+        setPagination({ selector: data.next_page_selector ?? null, maxPages: data.max_pages ?? 1 });
         setBaseUrls(data.base_url || []);
         setStatus(data.status || "draft");
         setTemplate(
@@ -517,6 +520,7 @@ export const ScraperPage = () => {
               onClick={handleBrowserToggle}
             />
           </div>
+          {pagination && <ScraperPagination key={id} scraperId={String(id)} selector={pagination.selector} maxPages={pagination.maxPages} readOnly={!hasPermission("modifyScraper")} />}
         </section>
 
         {/* Éditeur de code */}

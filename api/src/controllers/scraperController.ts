@@ -1,3 +1,4 @@
+import { parsePagination } from "../utils/pagination";
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { assertScrapableUrl } from "../scraping/networkGuard";
@@ -67,6 +68,7 @@ export const updateScraper = async (
   try {
     const id = parseInt(req.params.id, 10);
     const { name, description, code, browser, base_url, status, display_template } = req.body;
+    const pagination = parsePagination(req.body ?? {});
 
     const previous_scraper = await prisma.scraper.findFirst({
       where: { id: id },
@@ -96,6 +98,7 @@ export const updateScraper = async (
         description: description === null ? "" : description,
         code: code === null ? "" : code,
         browser: browser,
+        ...pagination,
         base_url: base_url,
         status: status,
         last_update: new Date(),

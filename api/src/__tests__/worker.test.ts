@@ -62,6 +62,25 @@ describe("scraping worker", () => {
     expect(mocks.page.goto).toHaveBeenCalledWith(instance.url, { waitUntil: "networkidle2", timeout: 45_000 });
     expect(mocks.runCode).toHaveBeenCalledWith(mocks.page, 'result = { title: $("h1").text() }');
   });
+  it("follows the next-page link up to the page limit and joins the pages' items", async () => {
+    const pages: Record<string, string> = {
+      "https://example.com/page": '<li>A</li><li>B</li><a class="next" href="/page?p=2">Suivant</a>',
+      "https://example.com/page?p=2": '<li>C</li><a class="next" href="?p=3">Suivant</a>',
+      "https://example.com/page?p=3": '<li>D</li><a class="next" href="?p=4">Suivant</a>',
+    };
+    let current = "";
+    Object.assign(mocks.page, { url: () => current });
+    mocks.page.goto.mockImplementation(async (url: string) => {
+      current = url;
+      mocks.html = pages[url] ?? "";
+    });
+    db.scraper.findFirst.mockResolvedValue({ id: 4, code: 'result = $("li").map((i, el) => ({ name: $(el).text() })).get();', browser: false, next_page_selector: "a.next", max_pages: 3 });
+    await run({ id: 12 });
+    expect(mocks.page.goto.mock.calls.map(([url]) => url)).toEqual(["https://example.com/page", "https://example.com/page?p=2", "https://example.com/page?p=3"]);
+    const { response } = db.instanceScrape.update.mock.calls[db.instanceScrape.update.mock.calls.length - 1][0].data;
+    expect(response).toEqual({ url: instance.url, 0: { name: "A" }, 1: { name: "B" }, 2: { name: "C" }, 3: { name: "D" } });
+  });
+
   it("prefers the scraper chosen for the URL, else the oldest active one covering the site", async () => {
     db.instanceScrape.findFirst.mockResolvedValue({ ...instance, scraperId: 9 });
     db.scraper.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 4, code: "result = {}", browser: true });

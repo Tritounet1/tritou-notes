@@ -1,5 +1,6 @@
 import { Worker } from "bullmq";
 import { OUTLINE_CODE } from "./scraping/outline";
+import { MAX_PAGES } from "./utils/pagination";
 import dotenv from "dotenv";
 import { existsSync, writeFileSync } from "node:fs";
 dotenv.config();
@@ -75,14 +76,16 @@ const launchBrowser = async (): Promise<Browser> => {
  * "browser" option off) the page's own JavaScript is disabled: the code sees the HTML as served,
  * faster, with the same sandbox and network guard. The whole scrape is bounded in time.
  */
-const scrapeWithBrowser = async (url: string, code: string, renderJs: boolean) => {
+const scrapeWithBrowser = async (url: string, code: string, renderJs: boolean, pagination: Pagination = { selector: null, maxPages: 1 }) => {
   let browser: Browser | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // Each followed page adds time (up to five pages' worth).
+  const limit = SCRAPE_DEADLINE_MS + Math.min(pagination.maxPages - 1, 4) * (SCRAPE_DEADLINE_MS / 2);
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Scrape interrompu : plus de ${SCRAPE_DEADLINE_MS / 1000} s.`)), SCRAPE_DEADLINE_MS);
+    timer = setTimeout(() => reject(new Error(`Scrape interrompu : plus de ${limit / 1000} s.`)), limit);
   });
   try {
-    return await Promise.race([scrapePage(url, code, renderJs, (launched) => (browser = launched)), deadline]);
+    return await Promise.race([scrapePage(url, code, renderJs, (launched) => (browser = launched), pagination), deadline]);
   } catch (error) {
     // A scraper stuck in a loop, or a scrape past its deadline: kill Chromium instead of waiting.
     if (error instanceof ScraperTimeoutError || error instanceof Error && error.message.startsWith("Scrape interrompu")) browser?.process()?.kill("SIGKILL");
@@ -94,7 +97,13 @@ const scrapeWithBrowser = async (url: string, code: string, renderJs: boolean) =
   }
 };
 
-const scrapePage = async (url: string, code: string, renderJs: boolean, onLaunch: (browser: Browser) => void) => {
+interface Pagination {
+  /** CSS selector of the "next page" link, or null. */
+  selector: string | null;
+  maxPages: number;
+}
+
+const scrapePage = async (url: string, code: string, renderJs: boolean, onLaunch: (browser: Browser) => void, pagination: Pagination = { selector: null, maxPages: 1 }) => {
   const browser = await launchBrowser();
   onLaunch(browser);
 
@@ -112,21 +121,44 @@ const scrapePage = async (url: string, code: string, renderJs: boolean, onLaunch
     "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
   });
 
-  if (renderJs) {
-    await page.goto(url, { waitUntil: "networkidle2", timeout: NAVIGATION_TIMEOUT_MS });
-    await sleep(SETTLE_MS);
-  } else {
-    await page.setJavaScriptEnabled(false);
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
-  }
+  if (!renderJs) await page.setJavaScriptEnabled(false);
+  const open = async (target: string) => {
+    if (renderJs) {
+      await page.goto(target, { waitUntil: "networkidle2", timeout: NAVIGATION_TIMEOUT_MS });
+      await sleep(SETTLE_MS);
+    } else {
+      await page.goto(target, { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
+    }
+  };
+  await open(url);
 
   // The scraper code runs in the page's isolated world, never in this Node process.
   const result = await runScraperCode(page, code);
+  if (!pagination.selector || pagination.maxPages <= 1 || !Array.isArray(result)) {
+    return { url: url, ...(result as Prisma.InputJsonObject | null) };
+  }
 
-  return {
-    url: url,
-    ...(result as Prisma.InputJsonObject | null),
-  };
+  // Pagination: follow the "next page" link and add each page's items (same guard, same code).
+  const items: unknown[] = [...result];
+  const visited = new Set([page.url()]);
+  for (let pageNumber = 2; pageNumber <= Math.min(pagination.maxPages, MAX_PAGES); pageNumber++) {
+    // Read in the scraper sandbox (Cheerio), which works with the page's JavaScript off too.
+    const next = String((await runScraperCode(page, `result = $(${JSON.stringify(pagination.selector)}).first().attr("href") || "";`).catch(() => "")) ?? "");
+    if (!next) break;
+    let target: string;
+    try {
+      target = new URL(next, page.url()).toString();
+    } catch {
+      break;
+    }
+    if (!/^https?:/.test(target) || visited.has(target)) break;
+    visited.add(target);
+    await open(target);
+    const pageResult = await runScraperCode(page, code);
+    if (!Array.isArray(pageResult) || !pageResult.length) break;
+    items.push(...pageResult);
+  }
+  return { url: url, ...(items as unknown as Prisma.InputJsonObject) };
 };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -212,7 +244,7 @@ const scrapeInstance = async (instanceId: number, schedulerId: number | null, fi
     await prisma.instanceScrape.update({ where: { id: instanceId }, data: { scraperId: scraper.id } });
     if (!scraper.code) throw new Error("Le scraper n’a pas de code.");
 
-    const response = await scrapeWithBrowser(instance.url, scraper.code, scraper.browser);
+    const response = await scrapeWithBrowser(instance.url, scraper.code, scraper.browser, { selector: scraper.next_page_selector ?? null, maxPages: scraper.max_pages ?? 1 });
 
     await archiveResult(instance, schedulerId);
     await prisma.instanceScrape.update({

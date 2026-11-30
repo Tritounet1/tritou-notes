@@ -6,7 +6,6 @@ Limites connues et pistes d'amélioration, à reprendre plus tard.
 
 ### En cours (demandé, pas terminé)
 - [ ] **Base alimentée par un planificateur : outil pour l’assistant** (lier une base à un planificateur ; l’interface est faite).
-- [ ] **Pagination automatique du scraping** : suivre « page suivante » jusqu’à N pages (réglage du planificateur ou du scraper, sélecteur du lien suivant, garde réseau à chaque page).
 - [ ] **Ajout rapide de tâche** : raccourci PWA « Ajouter une tâche » (manifest `shortcuts`), page `/quick-add` minimale (liste cible, échéance), raccourci clavier global.
 
 ### Autres pistes

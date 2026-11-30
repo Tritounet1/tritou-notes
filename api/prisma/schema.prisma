@@ -152,6 +152,10 @@ model Scraper {
   description      String           @default("")
   code             String           @default("")
   browser          Boolean          @default(false)
+  /// Pagination: CSS selector of the "next page" link (null: one page only).
+  next_page_selector String?
+  /// Pagination: pages followed at most (1 to 20).
+  max_pages        Int              @default(1)
   base_url         String[]
   status           ScraperStatus    @default(DISABLE)
   created_at       DateTime         @default(now())
