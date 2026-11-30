@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { NotificationBell } from "./NotificationBell";
+import { downloadFrom } from "../utils/download";
 import { ImportDialog } from "./ImportDialog";
 import { FavoritesSection } from "./FavoritesSection";
 import { useState } from "react";
@@ -71,6 +72,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   if (!isAuthenticated) {
     return null;
   }
@@ -167,16 +169,28 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
       </div>
 
       {hasPermission("createDocument") && importing && <ImportDialog onClose={() => setImporting(false)} />}
-      {hasPermission("createDocument") && (
+      <div className="-mb-3 flex items-center justify-center gap-1 text-xs font-medium text-muted">
+        {hasPermission("createDocument") && (
+          <button type="button" onClick={() => setImporting(true)} title="Markdown, CSV, Notion ou un export Tritou Notes" className="flex items-center gap-1.5 min-h-8 rounded-[10px] px-2 hover:text-ink transition cursor-pointer">
+            <Icon d="M12 20V9M7 14l5-5 5 5M5 4h14" className="w-3.5 h-3.5" />
+            Importer
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => setImporting(true)}
-          className="-mb-3 flex items-center justify-center gap-1.5 min-h-8 rounded-[10px] text-xs font-medium text-muted hover:text-ink transition cursor-pointer"
+          disabled={exporting}
+          onClick={async () => {
+            setExporting(true);
+            await downloadFrom("/api/documents/export", "tritou-notes.zip").catch((failure) => window.alert(failure instanceof Error ? failure.message : "L’export a échoué."));
+            setExporting(false);
+          }}
+          title="Toutes les pages, dossiers, images et fichiers en .zip (lisible partout, réimportable sans perte)"
+          className="flex items-center gap-1.5 min-h-8 rounded-[10px] px-2 hover:text-ink transition cursor-pointer disabled:cursor-wait disabled:opacity-60"
         >
-          <Icon d="M12 20V9M7 14l5-5 5 5M5 4h14" className="w-3.5 h-3.5" />
-          Importer (Markdown, CSV, Notion)
+          <Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" className="w-3.5 h-3.5" />
+          {exporting ? "Export…" : "Exporter tout"}
         </button>
-      )}
+      </div>
       {hasPermission("createDocument") && (
         <button
           type="button"

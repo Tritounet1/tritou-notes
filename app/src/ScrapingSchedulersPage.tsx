@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "./components/Dialog";
+import { JsonTransfer } from "./components/JsonTransfer";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
@@ -150,6 +151,7 @@ export const ScrapingSchedulersPage = () => {
   const [schedulers, setSchedulers] = useState<ScrapingScheduler[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [imported, setImported] = useState("");
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -263,7 +265,8 @@ export const ScrapingSchedulersPage = () => {
             Des scrapes qui tournent tout seuls, au rythme d’une expression cron.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <JsonTransfer path="/api/scraping-schedulers" fileName="planificateurs.json" what="planificateurs" canImport={hasPermission("modifyScraperStatus")} onImported={(message) => { setImported(message); fetchSchedulers(); }} />
           {hasPermission("modifyScraperStatus") && (
             <button type="button" onClick={() => setShowModal(true)} className="btn-primary">
               <Icon d="M12 5v14M5 12h14" />
@@ -272,6 +275,7 @@ export const ScrapingSchedulersPage = () => {
           )}
         </div>
       </header>
+      {imported && <p role="status" className="rounded-[12px] bg-neon-tint px-4 py-3 text-sm text-neon-ink">{imported}</p>}
       {toggleError && <p role="alert" className="text-sm text-danger-ink">{toggleError}</p>}
 
       {loading ? (

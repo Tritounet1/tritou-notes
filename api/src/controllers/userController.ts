@@ -1,3 +1,4 @@
+import { toCsv } from "../utils/csv";
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { hashPassword } from "../utils/bcryptUtils";
@@ -45,6 +46,21 @@ export const getUsers = async (
   try {
     const users = await prisma.user.findMany();
     res.json(users.map(publicUser));
+  } catch (error) {
+    next(error);
+  }
+};
+
+const PERMISSIONS = ["createDocument", "modifyDocument", "deleteDocument", "useAiChatBot", "accessScrapersPage", "accessInstancesScrapersPage", "useScraper", "modifyScraper", "modifyScraperStatus", "deleteScraper"] as const;
+
+/** Users as CSV: name, e-mail, role and permissions (never the password hashes). */
+export const exportUsersCsv = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const users = await prisma.user.findMany({ select: { username: true, email: true, role: true, userPermissions: true }, orderBy: { id: "asc" } });
+    const rows = users.map((user) => [user.username, user.email, user.role, ...PERMISSIONS.map((key) => (user.role === "ADMIN" || user.userPermissions?.[key] ? "oui" : "non"))]);
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set("Content-Disposition", 'attachment; filename="utilisateurs.csv"');
+    res.send("\uFEFF" + toCsv([["nom", "email", "rôle", ...PERMISSIONS], ...rows]));
   } catch (error) {
     next(error);
   }

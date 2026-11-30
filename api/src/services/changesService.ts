@@ -1,3 +1,4 @@
+import { csvField } from "../utils/csv";
 import { prisma } from "../config/prismaClient";
 import { notFound } from "../utils/httpError";
 import { isScrapeResult } from "../utils/scrapeResult";
@@ -96,7 +97,6 @@ export const schedulerChanges = async (schedulerId: number) => {
 const MAX_CSV_RUNS = 2000;
 const MAX_CSV_COLUMNS = 40;
 
-const csvField = (value: string) => (/[",;\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 /** Every scraped item of a scheduler's runs (newest first) as CSV: date, URL, item, then its fields. */
 export const schedulerHistoryCsv = async (schedulerId: number) => {

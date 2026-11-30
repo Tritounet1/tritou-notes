@@ -4,6 +4,7 @@ import { prisma } from "../config/prismaClient";
 import {
   registerWithInvitation,
   sendInvitation,
+  sendInvitations,
   verifyInvitation,
 } from "../controllers/adminAuthController";
 import { adminMiddleware } from "../middlewares/adminMiddleware";
@@ -18,6 +19,7 @@ const router = Router();
 
 // Routes pour les invitations (protegees par auth)
 router.post("/invite", authHandler, adminMiddleware(), sendInvitation);
+router.post("/invitations", authHandler, adminMiddleware(), sendInvitations);
 
 // Routes publiques pour l'inscription via invitation
 router.get("/invitation/:token", verifyInvitation);

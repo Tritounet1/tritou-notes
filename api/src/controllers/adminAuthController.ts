@@ -1,13 +1,11 @@
 import { NextFunction, Request, Response } from "express";
-import config from "../config/config";
-import { sendEmail } from "../config/mailClient";
 import { prisma } from "../config/prismaClient";
 import { PASSWORD_RULE, validEmail, validPassword, validUsername } from "../utils/credentials";
 import { ipFailures } from "../utils/failureLimiter";
 import { hashPassword } from "../utils/bcryptUtils";
 import { setAuthCookie } from "../utils/cookieUtils";
 import { createToken } from "../utils/jwtUtils";
-import { makeid } from "../utils/utils";
+import { inviteEmail } from "../services/invitationService";
 
 // Envoyer une invitation par email
 export const sendInvitation = async (
@@ -22,60 +20,41 @@ export const sendInvitation = async (
       res.status(400).json({ message: "Adresse e-mail valide requise" });
       return;
     }
-
-    // Verifier si l'email existe deja
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
+    if (!(await inviteEmail(email))) {
       res.status(400).json({ message: "Cet e-mail est déjà utilisé" });
       return;
     }
-
-    // Creer un token unique
-    const token = makeid(64);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 jours
-
-    // Supprimer les anciennes invitations pour cet email
-    await prisma.invitation.deleteMany({ where: { email } });
-
-    // Creer l'invitation
-    await prisma.invitation.create({
-      data: {
-        email,
-        token,
-        expires_at: expiresAt,
-      },
-    });
-
-    const inviteLink = `${config.frontendUrl}/register?token=${token}`;
-
-    // Envoyer l'email
-    await sendEmail(
-      email,
-      "Invitation a rejoindre la plateforme",
-      `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h1 style="color: #1f2937;">Vous avez ete invite !</h1>
-          <p style="color: #4b5563; font-size: 16px;">
-            Vous avez ete invite a creer un compte sur notre plateforme.
-          </p>
-          <p style="color: #4b5563; font-size: 16px;">
-            Cliquez sur le bouton ci-dessous pour finaliser votre inscription :
-          </p>
-          <a href="${inviteLink}"
-             style="display: inline-block; background-color: #1f2937; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 20px 0;">
-            Creer mon compte
-          </a>
-          <p style="color: #9ca3af; font-size: 14px;">
-            Ce lien expire dans 7 jours.
-          </p>
-          <p style="color: #9ca3af; font-size: 12px;">
-            Si vous n'avez pas demande cette invitation, ignorez cet email.
-          </p>
-        </div>
-      `,
-    );
-
     res.status(201).json({ message: "Invitation envoyée" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Invitations from a list of e-mails (a pasted list or a CSV column): each address once, at most 100. */
+export const sendInvitations = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    // A list, or text (one address per line, or separated by commas / semicolons).
+    const input = req.body?.emails ?? req.body?.email;
+    const raw: unknown[] = Array.isArray(input) ? input : typeof input === "string" ? input.split(/[\s,;]+/) : [];
+    const emails = [...new Set(raw.filter((value): value is string => typeof value === "string").map((value) => value.trim().toLowerCase()).filter(Boolean))];
+    if (!emails.length) {
+      res.status(400).json({ message: "Aucune adresse e-mail" });
+      return;
+    }
+    if (emails.length > 100) {
+      res.status(400).json({ message: "100 invitations au maximum à la fois" });
+      return;
+    }
+    const result = { sent: [] as string[], existing: [] as string[], invalid: [] as string[], failed: [] as string[] };
+    for (const email of emails) {
+      if (!validEmail(email)) result.invalid.push(email);
+      else {
+        // A database failure stops everything; an e-mail that could not be sent is reported.
+        const sent = await inviteEmail(email, () => result.failed.push(email));
+        if (sent !== null) (sent ? result.sent : result.existing).push(email);
+      }
+    }
+    res.status(result.sent.length ? 201 : 200).json(result);
   } catch (error) {
     next(error);
   }

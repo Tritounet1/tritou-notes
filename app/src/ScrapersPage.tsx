@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "./components/Dialog";
+import { JsonTransfer } from "./components/JsonTransfer";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
@@ -44,6 +45,7 @@ export const ScrapersPage = () => {
   const [scrapers, setScrapers] = useState<Scraper[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [imported, setImported] = useState("");
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -138,7 +140,8 @@ export const ScrapersPage = () => {
             Le code qui transforme une page web en données propres.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <JsonTransfer path="/api/scrapers" fileName="scrapers.json" what="scrapers" canImport={canModify} onImported={(message) => { setImported(message); fetchScrapers(); }} />
           {isAdmin && hasPermission("useAiChatBot") && (
             <button type="button" onClick={() => setAssisted({ url: "", goal: "" })} className="btn-secondary">
               <Icon d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" />
@@ -157,6 +160,7 @@ export const ScrapersPage = () => {
           )}
         </div>
       </header>
+      {imported && <p role="status" className="rounded-[12px] bg-neon-tint px-4 py-3 text-sm text-neon-ink">{imported}</p>}
 
       <div className="flex flex-wrap items-center gap-2.5">
         <label className="flex-[1_1_260px] flex items-center gap-2.5 min-h-10 px-3 rounded-[11px] border border-line-strong bg-paper-soft text-muted focus-within:border-indigo focus-within:ring-4 focus-within:ring-indigo-tint transition">

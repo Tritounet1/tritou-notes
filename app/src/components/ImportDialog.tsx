@@ -33,6 +33,17 @@ const readSelection = async (selected: File[]) => {
   return { texts, binaries };
 };
 
+/** A Tritou Notes workspace export (.zip with its manifest): imported as is by the server. */
+const isWorkspaceExport = async (file: File) => {
+  if (!file.name.toLowerCase().endsWith(".zip")) return false;
+  try {
+    const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (entry) => entry.name === "manifest.json" });
+    return entries["manifest.json"] ? JSON.parse(decoder.decode(entries["manifest.json"])).format === "tritou-notes-workspace" : false;
+  } catch {
+    return false;
+  }
+};
+
 export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
   const navigate = useNavigate();
   const [files, setFiles] = useState<File[]>([]);
@@ -46,6 +57,18 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
     setBusy(true);
     setError("");
     try {
+      if (files.length === 1 && (await isWorkspaceExport(files[0]))) {
+        setProgress("Import de l’espace : pages, dossiers, images et fichiers…");
+        const body = new FormData();
+        body.append("archive", files[0]);
+        const res = await apiFetch("/api/documents/import", { method: "POST", body });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data?.message ?? "L’import a échoué.");
+        notifyDocumentsChanged();
+        onClose();
+        navigate(`/document/${data.firstId}`);
+        return;
+      }
       const { texts, binaries } = await readSelection(files);
       if (!texts.length) throw new Error("Aucun fichier Markdown ou CSV trouvé dans la sélection.");
       if (texts.length > MAX_PAGES) throw new Error(`${texts.length} pages : ${MAX_PAGES} au maximum par import.`);
@@ -106,7 +129,7 @@ export const ImportDialog = ({ onClose }: { onClose: () => void }) => {
       <div className="flex flex-col gap-1">
         <h2 id="import-title" className="section-title">Importer</h2>
         <p className="text-[13px] text-muted">
-          Fichiers Markdown (.md), tableaux CSV ou un export Notion (.zip « Markdown & CSV ») : pages, sous-pages, liens entre elles, images et bases de données.
+          Un export Tritou Notes (.zip, réimporté sans perte), des fichiers Markdown (.md), des tableaux CSV ou un export Notion (.zip « Markdown & CSV ») : pages, sous-pages, liens entre elles, images et bases de données.
         </p>
       </div>
       <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-2 hover:border-indigo hover:bg-indigo-tint/40">

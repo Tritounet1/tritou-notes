@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import {
   createScrapingScheduler,
   deleteScrapingScheduler,
@@ -11,9 +11,21 @@ import {
 import { requirePermission } from "../middlewares/permissionsMiddleware";
 import { schedulerChanges, schedulerHistoryCsv } from "../services/changesService";
 
+import { exportSchedulers, importSchedulers } from "../services/scrapingArchiveService";
+
 const router = Router();
 
 router.get("/", requirePermission("accessScrapersPage"), getScrapingScheduler);
+router.get("/export", requirePermission("accessScrapersPage"), (req, res, next) => {
+  exportSchedulers()
+    .then((data) => res.set("Content-Disposition", 'attachment; filename="planificateurs.json"').json(data))
+    .catch(next);
+});
+router.post("/import", requirePermission("modifyScraperStatus"), express.json({ limit: "10mb" }), (req, res, next) => {
+  importSchedulers(req.body)
+    .then((result) => res.status(201).json(result))
+    .catch(next);
+});
 router.get("/:id/preview", requirePermission("accessScrapersPage"), getScrapingSchedulerPreview);
 router.get("/:id/changes", requirePermission("accessScrapersPage"), async (req, res, next) => {
   try {

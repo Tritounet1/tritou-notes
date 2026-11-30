@@ -3,6 +3,9 @@ import { Dialog } from "./components/Dialog";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
+import { downloadFrom } from "./utils/download";
+
+const EMAIL = /[^\s,;<>"']+@[^\s,;<>"']+\.[^\s,;<>"']+/g;
 
 interface User {
   id: number;
@@ -45,29 +48,28 @@ export const UsersPage = () => {
     fetchUsers();
   }, [isAdmin, navigate]);
 
+  // One or more addresses (typed, pasted or read from a CSV file): one request, a summary.
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+    const emails = [...new Set(inviteEmail.match(EMAIL) ?? [])];
+    if (!emails.length) return setError("Aucune adresse e-mail trouvée.");
     setSending(true);
     setError("");
     setSuccess("");
-
     try {
-      const response = await apiFetch("/api/admin-auth/invite", {
-        method: "POST",
-        body: JSON.stringify({ email: inviteEmail }),
-      });
-
-      if (response.ok) {
-        setSuccess("Invitation envoyée !");
+      const response = await apiFetch("/api/admin-auth/invitations", { method: "POST", body: JSON.stringify({ emails }) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) return setError(data?.message || "Erreur lors de l’envoi");
+      const parts = [
+        data.sent.length && `${data.sent.length} invitation${data.sent.length > 1 ? "s" : ""} envoyée${data.sent.length > 1 ? "s" : ""}`,
+        data.existing.length && `déjà inscrit : ${data.existing.join(", ")}`,
+        data.invalid.length && `invalide : ${data.invalid.join(", ")}`,
+        data.failed.length && `échec de l’envoi : ${data.failed.join(", ")}`,
+      ].filter(Boolean);
+      if (data.sent.length) {
+        setSuccess(parts.join(" · "));
         setInviteEmail("");
-        setTimeout(() => {
-          setShowInviteModal(false);
-          setSuccess("");
-        }, 2000);
-      } else {
-        const data = await response.json();
-        setError(data.message || "Erreur lors de l’envoi");
-      }
+      } else setError(parts.join(" · "));
     } catch {
       setError("Erreur lors de l’envoi");
     } finally {
@@ -99,7 +101,15 @@ export const UsersPage = () => {
             {users.length} membre{users.length > 1 ? "s" : ""} dans l’espace
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => downloadFrom("/api/users/export.csv", "utilisateurs.csv").catch((failure) => setError(failure instanceof Error ? failure.message : "Export impossible"))}
+            className="btn-secondary"
+            title="Nom, e-mail, rôle et permissions de chaque membre"
+          >
+            Exporter (CSV)
+          </button>
           <button type="button" onClick={() => setShowInviteModal(true)} className="btn-primary">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -153,7 +163,7 @@ export const UsersPage = () => {
         <Dialog onClose={() => setShowInviteModal(false)} className="modal max-w-md" labelledBy="invite-title">
             <form onSubmit={handleInvite} className="p-6 flex flex-col gap-4">
               <h3 id="invite-title" className="section-title">
-                Inviter un utilisateur
+                Inviter des utilisateurs
               </h3>
 
               {error && (
@@ -170,19 +180,34 @@ export const UsersPage = () => {
               )}
 
               <label className="label">
-                E-mail
-                <input
-                  type="email"
+                E-mails
+                <textarea
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
-                  className="input"
-                  placeholder="utilisateur@exemple.com"
+                  className="input min-h-24 py-2.5"
+                  placeholder={"utilisateur@exemple.com\nautre@exemple.com"}
                   required
                   autoFocus
                 />
                 <span className="text-xs font-normal text-muted">
-                  Un e-mail d’invitation sera envoyé à cette adresse.
+                  Une ou plusieurs adresses (une par ligne, ou séparées par des virgules), 100 au plus. Chacune reçoit un e-mail d’invitation valable 7 jours.
                 </span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-indigo-ink hover:text-ink">
+                <input
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    const found = (await file.text()).match(EMAIL) ?? [];
+                    setInviteEmail((current) => [...new Set([...(current.match(EMAIL) ?? []), ...found])].join("\n"));
+                    if (!found.length) setError("Aucune adresse e-mail dans ce fichier.");
+                  }}
+                />
+                ↑ Lire les adresses d’un fichier CSV
               </label>
 
               <div className="flex justify-end gap-2 pt-2">

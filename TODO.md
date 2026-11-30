@@ -8,7 +8,7 @@ Limites connues et pistes d'amélioration, à reprendre plus tard.
 - [ ] **Base alimentée par un planificateur : outil pour l’assistant** (lier une base à un planificateur ; l’interface est faite).
 
 ### Autres pistes
-- [ ] Sauvegardes automatiques et test de restauration ; authentification à deux facteurs ; journal d’audit ; export complet de l’espace en .zip.
+- [ ] Sauvegardes automatiques et test de restauration ; authentification à deux facteurs ; journal d’audit.
 - [ ] Blocs synchronisés, colonnes côte à côte, équations (KaTeX) et diagrammes Mermaid, verrouillage d’une page.
 - [ ] Formulaire public qui ajoute une ligne à une base.
 - [ ] Proxy d’images, scraping connecté (identifiants chiffrés), détection des scrapers cassés, webhook entrant pour lancer un planificateur.

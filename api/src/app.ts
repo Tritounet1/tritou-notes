@@ -63,8 +63,9 @@ app.use(
 );
 
 app.use(cookieParser());
-// /api/ai and /mcp parse their own, larger bodies (chat attachments, page contents).
-app.use(/^(?!\/api\/ai\/|\/mcp(\/|$))/, express.json());
+// /api/ai, /mcp and the scraper / scheduler imports parse their own, larger bodies (chat
+// attachments, page contents, scraper code), after authentication.
+app.use(/^(?!\/api\/ai\/|\/mcp(\/|$)|\/api\/(scrapers|scraping-schedulers)\/import$)/, express.json());
 
 app.use("/health", (req, res) => res.sendStatus(200));
 

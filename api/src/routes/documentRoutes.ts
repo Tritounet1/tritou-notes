@@ -16,12 +16,16 @@ import { documentImageUpload } from "../middlewares/documentImageUpload";
 import { getDocumentFile, uploadDocumentFile } from "../controllers/documentFileController";
 import { documentFileUpload } from "../middlewares/documentFileUpload";
 
+import { archiveUpload, exportWorkspace, importWorkspace } from "../controllers/workspaceArchiveController";
+
 const router = Router();
 router.get("/:id/images/:imageId", getDocumentImage);
 router.post("/:id/images", requirePermission("modifyDocument"), documentImageUpload, uploadDocumentImage);
 router.get("/:id/files/:fileId", getDocumentFile);
 router.post("/:id/files", requirePermission("modifyDocument"), documentFileUpload, uploadDocumentFile);
 
+router.get("/export", exportWorkspace);
+router.post("/import", requirePermission("createDocument"), archiveUpload, importWorkspace);
 router.get("/", getDocuments);
 router.get("/shortcuts", getShortcuts);
 router.get("/search", searchDocuments);

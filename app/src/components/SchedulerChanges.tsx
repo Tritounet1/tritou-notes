@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
+import { downloadFrom } from "../utils/download";
 
 // What the last run of a scheduler changed (new, gone, changed items), and the CSV export of
 // its whole history.
@@ -51,17 +52,7 @@ export const SchedulerChanges = ({ schedulerId, refreshKey }: { schedulerId: num
         <h2 className="section-title">Dernière exécution</h2>
         <button
           type="button"
-          onClick={async () => {
-            // Through apiFetch (session cookie, API on another origin), then saved as a file.
-            const res = await apiFetch(`/api/scraping-schedulers/${schedulerId}/history.csv`).catch(() => null);
-            if (!res?.ok) return setError(true);
-            const url = URL.createObjectURL(await res.blob());
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `planificateur-${schedulerId}.csv`;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          }}
+          onClick={() => downloadFrom(`/api/scraping-schedulers/${schedulerId}/history.csv`, `planificateur-${schedulerId}.csv`).catch(() => setError(true))}
           className="btn-secondary min-h-9 text-xs"
         >
           Exporter l’historique (CSV)
