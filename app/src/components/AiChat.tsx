@@ -204,6 +204,28 @@ const ConversationPicker = ({ title, open, onToggle, children }: { title: string
   );
 };
 
+// Remembered on this device: the conversation open last (per page, or the Assistant page) and
+// the text being typed in each conversation, so coming back finds both as they were left.
+const stored = {
+  get: (key: string) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string | null) => {
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch {
+      // Private browsing or storage full: not remembered.
+    }
+  },
+};
+const lastKey = (scope: string) => `ai-chat:last:${scope}`;
+const draftKey = (scope: string, id: number | null) => `ai-chat:draft:${scope}:${id ?? "new"}`;
+
 /** Assistant chat with conversations, attachments and tool actions; used beside a document and on /assistant. */
 export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiChatProps) => {
   const { isAdmin } = useAuth();
@@ -252,21 +274,43 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const isPage = variant === "page";
   const scope = documentId === null ? "none" : String(documentId);
   const urlConversation = isPage ? Number(searchParams.get("c")) || null : null;
+  const restoredRef = useRef(false);
 
   useEffect(() => {
+    // Another page: nothing is remembered for it until its own conversation is restored.
+    restoredRef.current = false;
     apiFetch("/api/ai/status").then((res) => (res.ok ? res.json() : null)).then(setStatus).catch(() => setStatus(null));
     apiFetch(`/api/ai/conversations?documentId=${scope}`)
       .then((res) => (res.ok ? res.json() : []))
       .then((list: ConversationSummary[]) => {
         setConversations(list);
-        // The Assistant page opens the conversation in the URL (or a new one); a page panel
-        // goes on with the last conversation about that page.
-        setActiveId(isPage ? (list.some((c) => c.id === urlConversation) ? urlConversation : null) : (list[0]?.id ?? null));
+        // The conversation in the URL, else the one open last here (none when a prompt starts
+        // a new one); a page panel falls back to the latest conversation about that page.
+        const last = Number(stored.get(lastKey(scope))) || null;
+        const wanted = urlConversation ?? (searchParams.get("prompt") ? null : last);
+        const exists = (id: number | null) => id !== null && list.some((c) => c.id === id);
+        setActiveId(exists(wanted) ? wanted : isPage ? null : (list[0]?.id ?? null));
+        restoredRef.current = true;
       })
       .catch(() => setError("Impossible de charger les conversations."));
     // The URL is read once per scope; later changes come from selecting a conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
+
+  // Remembers the open conversation (once the stored one has been restored).
+  useEffect(() => {
+    if (restoredRef.current) stored.set(lastKey(scope), activeId === null ? null : String(activeId));
+  }, [activeId, scope]);
+
+  // The text typed in each conversation: restored when switching to it, saved as it changes.
+  const draftOwner = useRef(draftKey(scope, null));
+  useEffect(() => {
+    draftOwner.current = draftKey(scope, activeId);
+    setInput(stored.get(draftOwner.current) ?? "");
+  }, [activeId, scope]);
+  useEffect(() => {
+    stored.set(draftOwner.current, input.trim() ? input : null);
+  }, [input]);
 
   // Keeps the open conversation in the URL of the Assistant page (reload, back button).
   useEffect(() => {
@@ -341,6 +385,7 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
     if (!ok) return;
     const res = await apiFetch(`/api/ai/conversations/${id}`, { method: "DELETE" });
     if (!res.ok) return setError(await errorMessage(res));
+    stored.set(draftKey(scope, id), null);
     const rest = conversations.filter((c) => c.id !== id);
     setConversations(rest);
     if (id === activeId) setActiveId(isPage ? null : (rest[0]?.id ?? null));
