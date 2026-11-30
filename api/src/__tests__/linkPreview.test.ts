@@ -192,7 +192,7 @@ describe("preview formats", () => {
     expect(await getLinkPreview("https://www.youtube.com/watch?v=abc")).toMatchObject({ author: "bossabop guitar", authorImage: "https://yt3.googleusercontent.com/AbC_d-9=s88-c-k-c0x00ffffff-no-rj" });
     // Some channels' pictures have a path ("/ytc/…").
     bodies["/@bossabop"] = '<link rel="image_src" href="https://yt3.googleusercontent.com/ytc/AIdro_kX=s900-c-k">';
-    expect((await getLinkPreview("https://www.youtube.com/watch?v=abc")).authorImage).toBe("https://yt3.googleusercontent.com/ytc/AIdro_kX=s88-c-k-c0x00ffffff-no-rj");
+    expect(await getLinkPreview("https://www.youtube.com/watch?v=abc")).toMatchObject({ authorImage: "https://yt3.googleusercontent.com/ytc/AIdro_kX=s88-c-k-c0x00ffffff-no-rj" });
   });
   it("handles missing oEmbed fields safely", async () => {
     pageResponse("{}");
