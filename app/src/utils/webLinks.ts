@@ -7,6 +7,9 @@ export interface WebLink {
   description?: string;
   image?: string;
   siteName?: string;
+  /** Author of the page (YouTube: the channel) and their picture. */
+  author?: string;
+  authorImage?: string;
 }
 
 export function isWebUrl(value: string): boolean {
@@ -25,14 +28,14 @@ export function parseWebLink(source: string): WebLink | null {
     const data = JSON.parse(decodeURIComponent(source.slice(7, -3)));
     if (!data || typeof data.id !== "string" || typeof data.url !== "string" || !isWebUrl(data.url) || !["url", "embed", "preview"].includes(data.mode)) return null;
     const link: WebLink = { id: data.id, url: data.url, mode: data.mode };
-    for (const key of ["title", "description", "image", "siteName"] as const) {
-      if (typeof data[key] === "string" && (key !== "image" || isWebUrl(data[key]))) link[key] = data[key];
+    for (const key of ["title", "description", "image", "siteName", "author", "authorImage"] as const) {
+      if (typeof data[key] === "string" && (!["image", "authorImage"].includes(key) || isWebUrl(data[key]))) link[key] = data[key];
     }
     return link;
   } catch { return null; }
 }
 
-export function youtubeVideo(url: string): { id: string; embed: string; image: string } | null {
+export function youtubeVideo(url: string): { id: string; embed: string; image: string; images: string[] } | null {
   if (!isWebUrl(url)) return null;
   const parsed = new URL(url);
   const host = parsed.hostname.toLowerCase();
@@ -50,5 +53,7 @@ export function youtubeVideo(url: string): { id: string; embed: string; image: s
     const seconds = /^\d+$/.test(time) ? Number(time) : match ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : 0;
     if (seconds > 0) embed.searchParams.set("start", String(seconds));
   }
-  return { id, embed: embed.href, image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
+  // Thumbnails, best first: maxres (1280×720, missing on some videos), sd (640×480), hq.
+  const images = ["maxresdefault", "sddefault", "hqdefault"].map((name) => `https://i.ytimg.com/vi/${id}/${name}.jpg`);
+  return { id, embed: embed.href, image: images[2], images };
 }

@@ -22,7 +22,7 @@ export function WebLinkBlock({ data, readOnly, initialOpen, onChange, onDelete }
   const [loading, setLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [playing, setPlaying] = useState(false);
-  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
   // Anonymous readers of a public page load nothing from the third-party site (which would
   // reveal their IP address) until they ask for it.
   const { isAuthenticated } = useAuth();
@@ -35,10 +35,36 @@ export function WebLinkBlock({ data, readOnly, initialOpen, onChange, onDelete }
   const change = useRef(onChange);
   useEffect(() => { change.current = onChange; }, [onChange]);
   const video = youtubeVideo(data.url);
-  const image = data.image || video?.image;
+  // The best thumbnail that loads (YouTube: HD first, then smaller ones).
+  const images = [...new Set([...(video?.images ?? []), data.image].filter((value): value is string => Boolean(value)))];
+  const image = images.find((candidate) => !failedImages.includes(candidate));
+  const failImage = (src: string) => setFailedImages((list) => (list.includes(src) ? list : [...list, src]));
+  // A missing YouTube size answers a 120×90 placeholder instead of an error.
+  const checkImage = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    if (video && event.currentTarget.naturalWidth <= 120) failImage(event.currentTarget.src);
+  };
+  const channel = data.author || (video ? data.description : undefined);
   const host = new URL(data.url).hostname;
 
   useEffect(() => () => request.current?.abort(), []);
+
+  // Videos saved before channels were stored get their channel name and picture once.
+  const latest = useRef(data);
+  useEffect(() => { latest.current = data; }, [data]);
+  const upgraded = useRef(false);
+  const isVideo = Boolean(video);
+  useEffect(() => {
+    if (!isVideo || readOnly || !isAuthenticated || data.authorImage || upgraded.current || data.mode === "url") return;
+    upgraded.current = true;
+    apiFetch(`/api/link-preview?url=${encodeURIComponent(data.url)}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((metadata) => {
+        if (!metadata || typeof metadata.authorImage !== "string" || !isWebUrl(metadata.authorImage)) return;
+        const current = latest.current;
+        change.current({ ...current, title: current.title || metadata.title, author: typeof metadata.author === "string" ? metadata.author : current.author, authorImage: metadata.authorImage });
+      })
+      .catch(() => undefined);
+  }, [isVideo, readOnly, isAuthenticated, data.authorImage, data.mode, data.url]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +99,8 @@ export function WebLinkBlock({ data, readOnly, initialOpen, onChange, onDelete }
         description: typeof metadata.description === "string" ? metadata.description : "",
         siteName: typeof metadata.siteName === "string" ? metadata.siteName : host,
         image: typeof metadata.image === "string" && isWebUrl(metadata.image) ? metadata.image : undefined,
+        ...(typeof metadata.author === "string" && { author: metadata.author }),
+        ...(typeof metadata.authorImage === "string" && isWebUrl(metadata.authorImage) && { authorImage: metadata.authorImage }),
       });
     } catch (error) {
       if (!controller.signal.aborted) setPreviewError(error instanceof Error ? error.message : "Aperçu indisponible.");
@@ -106,8 +134,8 @@ export function WebLinkBlock({ data, readOnly, initialOpen, onChange, onDelete }
         <a href={data.url} target="_blank" rel="noopener noreferrer" className="break-all text-indigo-ink underline decoration-indigo-soft underline-offset-4 hover:decoration-indigo">{data.url}</a>
       ) : data.mode === "preview" ? (
         <a href={data.url} target="_blank" rel="noopener noreferrer" className="flex gap-3.5 rounded-2xl border border-line-strong bg-paper p-3.5 leading-[1.4] text-ink no-underline transition hover:border-indigo-soft hover:bg-paper-warm">
-          {showThirdParty && image && failedImage !== image
-            ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} className="h-[72px] w-24 shrink-0 rounded-[10px] object-cover sm:h-24 sm:w-36" />
+          {showThirdParty && image
+            ? <img key={image} src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => failImage(image)} onLoad={checkImage} className="h-[72px] w-24 shrink-0 rounded-[10px] object-cover sm:h-24 sm:w-40" />
             : <span aria-hidden="true" className="cover-stripes h-[72px] w-24 shrink-0 rounded-[10px]" />}
           <span className="flex min-w-0 flex-1 flex-col justify-center gap-1">
             <span className="truncate text-[15px] font-semibold">{loading ? "Chargement de l’aperçu…" : data.title || (video ? "Vidéo YouTube" : host)}</span>
@@ -121,22 +149,42 @@ export function WebLinkBlock({ data, readOnly, initialOpen, onChange, onDelete }
       ) : (
         <div className="overflow-hidden rounded-2xl border border-line-strong bg-paper-soft">
           {video && !playing ? (
-            <button type="button" onClick={() => setPlaying(true)} aria-label="Lire la vidéo YouTube" className="relative block aspect-video w-full cursor-pointer overflow-hidden bg-ink">
-              {showThirdParty && image && failedImage !== image && <img src={image} alt={data.title || "Aperçu de la vidéo YouTube"} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} className="h-full w-full object-cover" />}
-              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-ink/10"><span className="flex h-14 w-20 items-center justify-center rounded-2xl bg-ink text-neon shadow-lg"><svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg></span></span>
-            </button>
+            // YouTube-like cover until played: thumbnail, channel and title on top, play button, a
+            // link to YouTube. Nothing is loaded from YouTube's player before the click.
+            <div className="group/video relative aspect-video w-full overflow-hidden bg-black">
+              {showThirdParty && image && <img key={image} src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => failImage(image)} onLoad={checkImage} className="absolute inset-0 h-full w-full object-cover" />}
+              <button type="button" onClick={() => setPlaying(true)} aria-label={`Lire la vidéo${data.title ? ` « ${data.title} »` : ""}`} className="absolute inset-0 flex cursor-pointer items-center justify-center">
+                <svg aria-hidden="true" viewBox="0 0 68 48" className="h-12 w-[68px] drop-shadow-lg transition group-hover/video:scale-105"><path d="M66.5 7.7a8.6 8.6 0 0 0-6-6C55.2 0 34 0 34 0S12.8 0 7.5 1.6a8.6 8.6 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.6 8.6 0 0 0 6 6C12.8 48 34 48 34 48s21.2 0 26.5-1.6a8.6 8.6 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#ff0033" /><path d="M45 24 27 14v20" fill="#fff" /></svg>
+              </button>
+              {(data.title || channel) && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 pt-3 pb-8 text-white">
+                  {showThirdParty && data.authorImage && !failedImages.includes(data.authorImage) && <img src={data.authorImage} alt="" referrerPolicy="no-referrer" onError={() => failImage(data.authorImage!)} className="h-10 w-10 shrink-0 rounded-full bg-white/10 object-cover" />}
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    {data.title && <span className="truncate text-[17px] font-semibold [text-shadow:0_1px_2px_rgba(0,0,0,0.5)]">{data.title}</span>}
+                    {channel && <span className="truncate text-[13px] text-white/85">{channel}</span>}
+                  </span>
+                </div>
+              )}
+              <a href={data.url} target="_blank" rel="noopener noreferrer" className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-black/70 px-3.5 py-2 text-[13px] font-medium text-white no-underline backdrop-blur transition hover:bg-black/85">
+                Regarder sur
+                <svg aria-hidden="true" viewBox="0 0 68 48" className="h-3.5 w-5"><path d="M66.5 7.7a8.6 8.6 0 0 0-6-6C55.2 0 34 0 34 0S12.8 0 7.5 1.6a8.6 8.6 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.6 8.6 0 0 0 6 6C12.8 48 34 48 34 48s21.2 0 26.5-1.6a8.6 8.6 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#ff0033" /><path d="M45 24 27 14v20" fill="#fff" /></svg>
+                <span className="font-semibold">YouTube</span>
+              </a>
+            </div>
           ) : !video && !showThirdParty ? (
             <button type="button" onClick={() => setThirdPartyAllowed(true)} className="flex h-[200px] w-full cursor-pointer flex-col items-center justify-center gap-1 text-sm text-ink-2 hover:bg-chip">
               <span className="font-medium">Afficher la page intégrée</span>
               <span className="text-xs text-muted">Le contenu est chargé depuis {host}.</span>
             </button>
           ) : (
-            <iframe src={video?.embed || data.url} title={data.title || `Page intégrée : ${host}`} className={video ? "aspect-video min-h-[200px] w-full" : "h-[420px] w-full"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox={video ? "allow-scripts allow-same-origin allow-presentation" : "allow-scripts allow-forms allow-popups allow-presentation"} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
+            <iframe src={video ? `${video.embed}${video.embed.includes("?") ? "&" : "?"}autoplay=1` : data.url} title={data.title || `Page intégrée : ${host}`} className={video ? "aspect-video min-h-[200px] w-full" : "h-[420px] w-full"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox={video ? "allow-scripts allow-same-origin allow-presentation" : "allow-scripts allow-forms allow-popups allow-presentation"} allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
           )}
-          <div className="flex items-center justify-between gap-3 border-t border-line-strong px-4 py-2 text-xs text-muted">
-            <span className="truncate">{video ? data.title || "YouTube" : "Si la page ne s’affiche pas, ouvrez le lien."}</span>
-            <a href={data.url} target="_blank" rel="noopener noreferrer" className="shrink-0 font-medium text-indigo-ink hover:text-ink">Ouvrir ↗</a>
-          </div>
+          {!video && (
+            <div className="flex items-center justify-between gap-3 border-t border-line-strong px-4 py-2 text-xs text-muted">
+              <span className="truncate">Si la page ne s’affiche pas, ouvrez le lien.</span>
+              <a href={data.url} target="_blank" rel="noopener noreferrer" className="shrink-0 font-medium text-indigo-ink hover:text-ink">Ouvrir ↗</a>
+            </div>
+          )}
         </div>
       )}
       {previewError && <p role="status" className="mt-2 text-xs text-muted">{previewError} {!readOnly && <button type="button" onClick={() => void choose("preview")} className="cursor-pointer text-indigo-ink underline">Réessayer</button>}</p>}

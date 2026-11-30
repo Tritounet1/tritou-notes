@@ -64,7 +64,7 @@ export function parsePublicUrl(input: string): URL {
   return url;
 }
 
-export async function fetchPublicPage(input: string, signal: AbortSignal, redirects = 0): Promise<{ url: string; body: string; contentType: string }> {
+export async function fetchPublicPage(input: string, signal: AbortSignal, redirects = 0, maxBytes = 512 * 1024): Promise<{ url: string; body: string; contentType: string }> {
   const url = parsePublicUrl(input);
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = await lookup(hostname, { all: true });
@@ -84,7 +84,7 @@ export async function fetchPublicPage(input: string, signal: AbortSignal, redire
         response.resume();
         if (redirects >= 3) return reject(new Error("Trop de redirections."));
         try {
-          void fetchPublicPage(new URL(response.headers.location, url).href, signal, redirects + 1).then(resolve, reject);
+          void fetchPublicPage(new URL(response.headers.location, url).href, signal, redirects + 1, maxBytes).then(resolve, reject);
         } catch (error) { reject(error); }
         return;
       }
@@ -99,11 +99,11 @@ export async function fetchPublicPage(input: string, signal: AbortSignal, redire
       };
       response.on("data", (chunk: Buffer) => {
         if (done) return;
-        // Big pages are read up to 512 KB: their <head> (title, Open Graph tags) comes first.
-        const room = 512 * 1024 - size;
+        // Big pages are read up to maxBytes (512 KB): their <head> (title, Open Graph tags) comes first.
+        const room = maxBytes - size;
         chunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
         size += chunk.length;
-        if (size >= 512 * 1024) {
+        if (size >= maxBytes) {
           finish();
           response.destroy();
         }
@@ -131,6 +131,22 @@ export function extractLinkMetadata(html: string, url: string) {
   };
 }
 
+/**
+ * A YouTube channel's avatar (small), read from its page: the image URL sits deep in the HTML,
+ * so up to 1.5 MB is read. Undefined when it cannot be found.
+ */
+export async function youtubeChannelAvatar(channelUrl: string, signal: AbortSignal) {
+  try {
+    const url = parsePublicUrl(channelUrl);
+    if (!["www.youtube.com", "youtube.com", "m.youtube.com"].includes(url.hostname)) return undefined;
+    const page = await fetchPublicPage(url.href, signal, 0, 1536 * 1024);
+    const match = /https:\/\/yt3\.(?:googleusercontent|ggpht)\.com\/[\w/-]+(?:=s\d+[\w-]*)?/.exec(page.body);
+    return match ? match[0].replace(/=s\d+[\w-]*$/, "") + "=s88-c-k-c0x00ffffff-no-rj" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function getLinkPreview(input: string) {
   const url = parsePublicUrl(input);
   const signal = AbortSignal.timeout(8000);
@@ -140,7 +156,15 @@ export async function getLinkPreview(input: string) {
     oembed.searchParams.set("format", "json");
     const response = await fetchPublicPage(oembed.href, signal);
     const data = JSON.parse(response.body);
-    return { title: String(data.title || "Vidéo YouTube").slice(0, 300), description: String(data.author_name || "").slice(0, 600), image: safeImage(data.thumbnail_url, url.href), siteName: "YouTube" };
+    const author = String(data.author_name || "").slice(0, 200);
+    return {
+      title: String(data.title || "Vidéo YouTube").slice(0, 300),
+      description: author,
+      image: safeImage(data.thumbnail_url, url.href),
+      siteName: "YouTube",
+      ...(author && { author }),
+      ...(typeof data.author_url === "string" && { authorImage: await youtubeChannelAvatar(data.author_url, signal) }),
+    };
   }
   const response = await fetchPublicPage(url.href, signal);
   if (!response.contentType.includes("text/html")) throw new Error("Cette page ne fournit pas d’aperçu HTML.");
