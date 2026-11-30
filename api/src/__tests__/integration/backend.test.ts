@@ -255,7 +255,10 @@ describe("real HTTP + PostgreSQL + Redis", () => {
     } finally { await worker.close(); await testQueue.close(); }
   });
   it("deletes document histories and their parent without foreign-key errors", async () => {
+    // Deleting puts the page in the trash; deleting it from the trash removes it for good.
     expect((await request(`/api/documents/${documentId}`, "DELETE", undefined, regularToken)).status).toBe(200);
+    expect((await prisma.document.findUniqueOrThrow({ where: { id: documentId } })).deleted_at).not.toBeNull();
+    expect((await request(`/api/trash/${documentId}`, "DELETE", undefined, regularToken)).status).toBe(200);
     expect(await prisma.document.findUnique({ where: { id: documentId } })).toBeNull();
     expect(await prisma.documentHistory.count({ where: { documentId } })).toBe(0);
     expect(await prisma.documentImage.count({ where: { documentId } })).toBe(0);
