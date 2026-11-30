@@ -8,7 +8,8 @@ import { formatDue } from "../utils/todos";
 
 const LAST_LIST = "quick-add-list";
 
-export const QuickAddForm = ({ onDone }: { onDone?: () => void }) => {
+/** `compact`: one row (dashboard), no autofocus, the hints shown only while typing. */
+export const QuickAddForm = ({ onDone, compact = false }: { onDone?: () => void; compact?: boolean }) => {
   const [lists, setLists] = useState<{ id: number; title: string; icon: string | null }[] | null>(null);
   const [listId, setListId] = useState<number | null>(null);
   const [text, setText] = useState("");
@@ -53,6 +54,46 @@ export const QuickAddForm = ({ onDone }: { onDone?: () => void }) => {
   };
 
   if (lists && !lists.length) return <p className="text-sm text-muted">Créez d’abord une liste de tâches (to-do) : les tâches rapides y seront ajoutées.</p>;
+  if (compact)
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        className="flex flex-col gap-1.5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={input}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setStatus(null);
+            }}
+            placeholder="+ Nouvelle tâche (« demain », « ! » = urgent)"
+            aria-label="Nouvelle tâche"
+            className="input min-h-9 min-w-[220px] flex-[1_1_220px] text-sm"
+          />
+          {lists && lists.length > 1 && (
+            <select value={listId ?? ""} onChange={(event) => setListId(Number(event.target.value))} aria-label="Liste" className="input min-h-9 w-auto max-w-[9rem] flex-1 text-xs sm:flex-none">
+              {lists.map((list) => (
+                <option key={list.id} value={list.id}>{list.icon ? `${list.icon} ` : ""}{list.title || "Sans titre"}</option>
+              ))}
+            </select>
+          )}
+          <button type="submit" disabled={busy || !parsed.title || listId === null} className="btn-primary min-h-9 px-3 text-xs">{busy ? "…" : "Ajouter"}</button>
+        </div>
+        {(parsed.due || parsed.priority) && (
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {parsed.due && <span className="pill bg-indigo-tint text-indigo-ink">📅 {formatDue(parsed.due)}</span>}
+            {parsed.priority && <span className="pill bg-danger-tint text-danger-ink">Priorité haute</span>}
+          </div>
+        )}
+        {status && <p role={status.ok ? "status" : "alert"} className={`text-xs ${status.ok ? "text-neon-ink" : "text-danger-ink"}`}>{status.message}</p>}
+      </form>
+    );
+
   return (
     <form
       onSubmit={(event) => {
@@ -63,7 +104,7 @@ export const QuickAddForm = ({ onDone }: { onDone?: () => void }) => {
     >
       <input
         ref={input}
-        autoFocus
+        autoFocus={!compact}
         value={text}
         onChange={(event) => {
           setText(event.target.value);
