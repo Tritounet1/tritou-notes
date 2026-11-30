@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { parseCsv } from "../utils/importExport";
+import { DatabaseSource } from "./DatabaseSource";
 import {
   importRows,
   choiceTone,
@@ -21,6 +22,9 @@ interface DatabaseEditorProps {
   data: string;
   onChange: (data: string) => void;
   readOnly?: boolean;
+  documentId?: number;
+  /** The page changed on the server (linked, synced): reload it. */
+  onReload?: () => void;
 }
 
 const typeInfo = (type: ColumnType) => COLUMN_TYPES.find((entry) => entry.value === type) ?? COLUMN_TYPES[0];
@@ -129,7 +133,7 @@ const Cell = ({ column, value, readOnly, onChange }: { column: DbColumn; value: 
   }
 };
 
-export const DatabaseEditor = ({ data, onChange, readOnly = false }: DatabaseEditorProps) => {
+export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, onReload }: DatabaseEditorProps) => {
   const [db, setDb] = useState<DatabaseData>(() => parseDatabase(data));
   const [search, setSearch] = useState("");
   const { open: menuOpen, setOpen: setMenuOpen, ref: menuRef } = usePopover();
@@ -157,6 +161,7 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false }: DatabaseEdi
 
   return (
     <div className="flex flex-col gap-3">
+      {documentId !== undefined && onReload && <DatabaseSource documentId={documentId} source={db.source} readOnly={readOnly} onChanged={onReload} />}
       <div ref={toolbarRef} className="relative flex flex-wrap items-center gap-2">
         <div className="relative">
           <svg aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5" /></svg>

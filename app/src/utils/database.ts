@@ -18,6 +18,8 @@ export interface DbColumn {
   options?: string[];
   /** Width in px. */
   width?: number;
+  /** Field of the scraped items shown (database fed by a scheduler; "_present", "_seen": system columns). */
+  field?: string;
 }
 
 export type CellValue = string | number | boolean | null;
@@ -25,6 +27,8 @@ export type CellValue = string | number | boolean | null;
 export interface DbRow {
   id: string;
   cells: Record<string, CellValue>;
+  /** Key of the scraped item the row comes from. */
+  key?: string;
 }
 
 export interface DbFilter {
@@ -37,6 +41,8 @@ export interface DatabaseData {
   columns: DbColumn[];
   rows: DbRow[];
   view: { sort: { column: string; direction: "asc" | "desc" } | null; filters: DbFilter[] };
+  /** Fed by a scheduler: its scraped items are rows, updated at each run. */
+  source?: { schedulerId: number; lastSync?: string; error?: string | null };
 }
 
 export const newId = () => crypto.randomUUID().slice(0, 8);
@@ -48,6 +54,7 @@ export const parseDatabase = (text: string): DatabaseData => {
       columns: Array.isArray(data.columns) ? data.columns : [],
       rows: Array.isArray(data.rows) ? data.rows : [],
       view: { sort: data.view?.sort ?? null, filters: Array.isArray(data.view?.filters) ? data.view.filters : [] },
+      ...(data.source && typeof data.source.schedulerId === "number" && { source: data.source }),
     };
   } catch {
     return { columns: [], rows: [], view: { sort: null, filters: [] } };

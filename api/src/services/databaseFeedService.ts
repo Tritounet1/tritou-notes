@@ -55,6 +55,9 @@ export const mergeItems = (data: DatabaseData, items: ScrapedItem[], now = new D
   // Fields of the items, in order of appearance (first ones first).
   const fields: string[] = [];
   for (const item of items) for (const key of Object.keys(item)) if (!key.startsWith("_") && !fields.includes(key) && fields.length < MAX_FIELDS && (typeof item[key] !== "object" || item[key] === null || Array.isArray(item[key]))) fields.push(key);
+  // Name-like fields first, links and images last.
+  const rank = (field: string) => (/^(title|name|titre|nom|label|produit|product)$/i.test(field) ? 0 : /^(url|href|link|lien|image|img|images|photo)$/i.test(field) ? 2 : 1);
+  fields.sort((a, b) => rank(a) - rank(b));
   for (const field of fields) {
     if (columns.some((column) => column.field === field)) continue;
     columns.splice(columns.indexOf(present), 0, { id: newId(), name: field, type: typeOf(items.map((item) => item[field])), field });

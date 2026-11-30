@@ -295,7 +295,7 @@ export const DocumentPage = () => {
 
           {document.type === "DATABASE" && (
             <div className="pb-20">
-              <DatabaseEditor key={loadedVersion} data={text} onChange={handleTextChange} readOnly={!canModify} />
+              <DatabaseEditor key={loadedVersion} data={text} onChange={handleTextChange} readOnly={!canModify} documentId={document.id} onReload={handleExternalChange} />
             </div>
           )}
 

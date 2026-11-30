@@ -20,7 +20,7 @@ beforeEach(() => {
 describe("databases fed by a scheduler", () => {
   it("creates typed columns and one row per item", () => {
     const data = mergeItems(empty(), [item({ title: "Lampe", price: "89,90 €", url: "https://shop.example/lampe", stock: true }), item({ title: "Table", price: "1 200 €", url: "https://shop.example/table", stock: false })], now);
-    expect(data.columns.map((column) => [column.name, column.type])).toEqual([["title", "text"], ["price", "number"], ["url", "url"], ["stock", "checkbox"], ["Présent", "checkbox"], ["Vu le", "date"]]);
+    expect(data.columns.map((column) => [column.name, column.type])).toEqual([["title", "text"], ["price", "number"], ["stock", "checkbox"], ["url", "url"], ["Présent", "checkbox"], ["Vu le", "date"]]);
     const price = data.columns[1].id;
     expect(data.rows.map((row) => row.cells[price])).toEqual([89.9, 1200]);
     expect(data.source?.lastSync).toBe("2026-12-01T10:00:00.000Z");
