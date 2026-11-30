@@ -6,7 +6,6 @@ Limites connues et pistes d'amélioration, à reprendre plus tard.
 
 ### En cours (demandé, pas terminé)
 - [ ] **Base alimentée par un planificateur : outil pour l’assistant** (lier une base à un planificateur ; l’interface est faite).
-- [ ] **Ajout rapide de tâche** : raccourci PWA « Ajouter une tâche » (manifest `shortcuts`), page `/quick-add` minimale (liste cible, échéance), raccourci clavier global.
 
 ### Autres pistes
 - [ ] Sauvegardes automatiques et test de restauration ; authentification à deux facteurs ; journal d’audit ; export complet de l’espace en .zip.

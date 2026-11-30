@@ -86,3 +86,17 @@ describe("update_todos with the new fields", () => {
     expect(await runTool("update_todos", JSON.stringify({ id: 5, add: [{ title: "x", parentId: "nope" }] }), ctx)).toMatchObject({ ok: false, summary: expect.stringContaining("parente introuvable") });
   });
 });
+
+describe("quick add", () => {
+  it("appends a task with its due date and priority, refusing empty ones", async () => {
+    db.document.findFirst.mockResolvedValue(page([{ id: "a", title: "Pain", completed: false }]));
+    db.documentHistory.findFirst.mockResolvedValue(null);
+    const ctx = await call(todos.quickAddTodo, { title: "  Appeler Ana ", due: "2026-12-02", priority: "high" }, { params: { documentId: "5" } });
+    expect(ctx.res.status).toHaveBeenCalledWith(201);
+    const saved = JSON.parse(db.document.update.mock.calls[0][0].data.text).todos;
+    expect(saved.map((todo: { title: string }) => todo.title)).toEqual(["Pain", "Appeler Ana"]);
+    expect(saved[1]).toMatchObject({ due: "2026-12-02", priority: "high", completed: false });
+    expect((await call(todos.quickAddTodo, { title: " " }, { params: { documentId: "5" } })).next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+    expect((await call(todos.quickAddTodo, { title: "x", due: "demain" }, { params: { documentId: "5" } })).next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+  });
+});

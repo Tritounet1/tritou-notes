@@ -184,6 +184,10 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         }]
       : [];
 
+  const quickAddItems: Item[] = matches("Ajouter une tâche to-do") && hasPermission("modifyDocument")
+    ? [{ id: "quick-add", group: "Actions", label: "Ajouter une tâche", hint: "⌥⇧T", run: () => { onClose(); window.dispatchEvent(new Event("tritou:quick-add")); } }]
+    : [];
+
   const pageItems: Item[] = pages
     .filter(([label, , allowed]) => allowed && matches(label))
     .map(([label, path]) => ({ id: `page-${path}`, group: "Aller à", label, run: go(path) }));
@@ -208,7 +212,7 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         }]
       : [];
 
-  const items = [...docItems, ...contentItems, ...meaningItems, ...scrapingItems, ...pageItems, ...dailyItems, ...actionItems];
+  const items = [...docItems, ...contentItems, ...meaningItems, ...scrapingItems, ...pageItems, ...dailyItems, ...quickAddItems, ...actionItems];
   const current = Math.min(active, Math.max(items.length - 1, 0));
 
   useEffect(() => {

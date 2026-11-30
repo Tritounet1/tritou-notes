@@ -2,6 +2,8 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-
 import { AuthProvider } from "./components/AuthProvider";
 import { Navigation } from "./components/Navigation";
 import { MobileTabBar } from "./components/MobileTabBar";
+import { QuickAddForm } from "./components/QuickAddForm";
+import { Dialog } from "./components/Dialog";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./hooks/useAuth";
 import { prefetch } from "./utils/prefetch";
@@ -26,6 +28,7 @@ const UsersPage = preloadable(() => import("./UsersPage"), (module) => module.Us
 const SettingsPage = preloadable(() => import("./SettingsPage"), (module) => module.SettingsPage);
 const TrashPage = preloadable(() => import("./TrashPage"), (module) => module.TrashPage);
 const TodayPage = preloadable(() => import("./TodayPage"), (module) => module.TodayPage);
+const QuickAddPage = preloadable(() => import("./QuickAddPage"), (module) => module.QuickAddPage);
 const GraphPage = preloadable(() => import("./GraphPage"), (module) => module.GraphPage);
 const AssistantPage = preloadable(() => import("./AssistantPage"), (module) => module.AssistantPage);
 
@@ -51,6 +54,7 @@ const ROUTE_CHUNKS: [RegExp, { preload: () => Promise<unknown> }][] = [
   [/^\/trash/, TrashPage],
   [/^\/today/, TodayPage],
   [/^\/graph/, GraphPage],
+  [/^\/quick-add/, QuickAddPage],
 ];
 void ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1].preload().catch(() => {});
 const openedDocument = window.location.pathname.match(/^\/document\/(\d+)/)?.[1];
@@ -69,6 +73,24 @@ const DocumentRoute = () => <DocumentPage key={useParams().id} />;
 const Shell = ({ children }: { children: ReactNode }) => {
   const { isAuthenticated } = useAuth();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Alt+Shift+T anywhere: add a task without leaving the page.
+  const [quickAdd, setQuickAdd] = useState(false);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && e.code === "KeyT") {
+        e.preventDefault();
+        setQuickAdd(true);
+      }
+    };
+    const onOpen = () => setQuickAdd(true);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("tritou:quick-add", onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("tritou:quick-add", onOpen);
+    };
+  }, [isAuthenticated]);
   // Below 840px the sidebar is a drawer opened from the top bar.
   const [navOpen, setNavOpen] = useState(false);
 
@@ -124,6 +146,12 @@ const Shell = ({ children }: { children: ReactNode }) => {
       </div>
       <main className="paper flex-[999_1_560px] min-w-0 m-2.5 min-h-[calc(100vh-20px)] overflow-hidden max-[839px]:mb-[calc(72px+env(safe-area-inset-bottom))]">{children}</main>
       <MobileTabBar onMenu={() => setNavOpen(true)} />
+      {quickAdd && (
+        <Dialog onClose={() => setQuickAdd(false)} className="modal flex max-w-lg flex-col gap-4 p-6" labelledBy="quick-add-title">
+          <h2 id="quick-add-title" className="section-title">Ajouter une tâche</h2>
+          <QuickAddForm />
+        </Dialog>
+      )}
       {paletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette onClose={() => setPaletteOpen(false)} />
@@ -214,6 +242,14 @@ export const App = () => {
             element={
               <ProtectedRoute>
                 <AssistantPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/quick-add"
+            element={
+              <ProtectedRoute>
+                <QuickAddPage />
               </ProtectedRoute>
             }
           />

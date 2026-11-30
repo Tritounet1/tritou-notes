@@ -1,8 +1,8 @@
 import { prisma } from "../config/prismaClient";
 import { appQueue } from "../config/queue";
 import { reviseDocument } from "../utils/documentRevision";
-import { notFound } from "../utils/httpError";
-import { dueInstant, todosOf, type TodoItem } from "../utils/todos";
+import { httpError, notFound } from "../utils/httpError";
+import { dueInstant, todoExtras, todosOf, withExtras, type TodoItem } from "../utils/todos";
 import { notify } from "./notificationService";
 
 // Tasks of every to-do page: the "Aujourd'hui" agenda, checking a task from it, reminders.
@@ -79,3 +79,15 @@ export const sendDueReminders = async (now = new Date()) => {
 /** The reminder check runs every 5 minutes on the API's queue. */
 export const scheduleTodoReminders = () => appQueue.upsertJobScheduler("todo-reminders", { pattern: "*/5 * * * *" }, { name: "todo-reminders", data: {} });
 
+
+/** Adds a task at the end of a to-do page (quick add); a version is kept, like any edit. */
+export const addTodo = async (documentId: number, userId: number, input: { title?: unknown; due?: unknown; priority?: unknown }) => {
+  const title = typeof input.title === "string" ? input.title.trim().slice(0, 500) : "";
+  if (!title) throw httpError("La tâche est vide.");
+  const page = await prisma.document.findFirst({ where: { id: documentId, type: "TODO", deleted_at: null } });
+  if (!page) throw notFound("Liste de tâches introuvable");
+  const extras = todoExtras({ due: input.due === "" ? undefined : input.due, priority: input.priority === "" ? undefined : input.priority });
+  const todo = withExtras({ id: Math.random().toString(36).slice(2, 10), title, description: "", completed: false, createdAt: new Date().toISOString() }, extras);
+  await reviseDocument(documentId, userId, { text: JSON.stringify({ todos: [...todosOf(page.text), todo] }) }, { mergeRecent: true });
+  return todo;
+};
