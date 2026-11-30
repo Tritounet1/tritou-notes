@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "../config/prismaClient";
+import { getLinkPreview } from "../utils/linkPreview";
 import { agenda } from "../services/todoService";
 import { semanticSearch } from "../services/semanticService";
 import { COVER_PRESETS, reviseDocument } from "../utils/documentRevision";
 import { todayIn } from "../utils/todos";
-import { count, label, positiveInt, requirePermission, ToolError, type Tool } from "./toolKit";
+import { count, label, positiveInt, requirePermission, string, ToolError, type Tool } from "./toolKit";
 
 // Agenda of tasks, page appearance, version history and notifications.
 
@@ -19,7 +21,69 @@ const asToolError = (error: unknown): never => {
   throw error;
 };
 
+const LINK_MODES = ["embed", "preview", "url"] as const;
+const YOUTUBE_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"];
+
+/** A web link block as the editor stores it (app/src/utils/webLinks.ts): ::link[<JSON>]:: on its own line. */
+export const webLinkBlock = async (url: string, mode?: string) => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new ToolError(`URL invalide : ${url}`);
+  }
+  if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || url.length > 2048 || /[\s<>]/.test(url)) throw new ToolError(`URL refusée : ${url}`);
+  const chosen = mode ?? (YOUTUBE_HOSTS.includes(parsed.hostname.toLowerCase()) ? "embed" : "preview");
+  if (!(LINK_MODES as readonly string[]).includes(chosen)) throw new ToolError("`mode` doit valoir embed, preview ou url.");
+  // Title, description and image of the card (a missing preview keeps the bare link).
+  const preview = chosen === "url" ? null : await getLinkPreview(parsed.href).catch(() => null);
+  const data = { id: randomUUID(), url: parsed.href, mode: chosen, ...(preview && Object.fromEntries(Object.entries(preview).filter(([, value]) => typeof value === "string" && value))) };
+  return { block: `::link[${encodeURIComponent(JSON.stringify(data))}]::`, title: preview?.title ?? null, mode: chosen };
+};
+
 export const pageExtraTools: Record<string, Tool> = {
+  add_link_block: {
+    definition: {
+      name: "add_link_block",
+      description:
+        "Insère un lien web riche dans une page texte : mode `embed` = lecteur intégré (vidéo YouTube jouable dans la page, ou la page web elle-même), " +
+        "`preview` = carte avec image, titre et description (récupérés automatiquement), `url` = simple lien. Par défaut : embed pour YouTube, preview sinon. " +
+        "Avec `replace_text` (passage exact, présent une seule fois, ex. un lien Markdown `[Vidéo](https://…)` ou une ligne d’URL), le bloc le remplace ; sinon il est ajouté à la fin.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "integer", description: "Page texte" },
+          url: { type: "string" },
+          mode: { type: "string", enum: [...LINK_MODES] },
+          replace_text: { type: "string", description: "Texte exact à remplacer par le bloc (optionnel)" },
+        },
+        required: ["id", "url"],
+      },
+    },
+    run: async ({ id, url, mode, replace_text }, ctx) => {
+      requirePermission(ctx, "modifyDocument");
+      const page = await findPage(id);
+      if (page.type !== "TEXT") throw new ToolError("Les liens riches ne s’insèrent que dans une page texte.");
+      const { block, title, mode: chosen } = await webLinkBlock(string(url, "url").trim(), mode === undefined ? undefined : String(mode));
+      let text: string;
+      if (replace_text !== undefined) {
+        const search = string(replace_text, "replace_text");
+        const count = page.text.split(search).length - 1;
+        if (count !== 1) throw new ToolError(count === 0 ? "`replace_text` est introuvable : relis la page et copie le passage exact." : `\`replace_text\` apparaît ${count} fois : ajoute du contexte.`);
+        // The block needs a line of its own.
+        const at = page.text.indexOf(search);
+        const before = page.text.slice(0, at);
+        const after = page.text.slice(at + search.length);
+        text = `${before}${before && !before.endsWith("\n") ? "\n" : ""}${block}${after && !after.startsWith("\n") ? "\n" : ""}${after}`;
+      } else {
+        text = `${page.text}${page.text && !page.text.endsWith("\n") ? "\n\n" : ""}${block}\n`;
+      }
+      await reviseDocument(page.id, ctx.userId, { text }, { expectedLastUpdate: page.last_update }).catch(asToolError);
+      ctx.changed.add(page.id);
+      return { output: { ok: true, mode: chosen, title }, summary: `Lien ajouté à ${label(page.title)}${title ? ` : ${title}` : ""}` };
+    },
+  },
+
   semantic_search: {
     definition: {
       name: "semantic_search",

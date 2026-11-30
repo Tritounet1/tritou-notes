@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, resetDatabase } from "./helpers/database";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 vi.mock("../config/queue", () => ({ scrapeQueue: {}, appQueue: {} }));
+const preview = vi.hoisted(() => vi.fn());
+vi.mock("../utils/linkPreview", async (original) => ({ ...(await original<typeof import("../utils/linkPreview")>()), getLinkPreview: preview }));
 import { runTool, type ToolContext } from "../ai/tools";
 
 const ctx = (overrides: Partial<ToolContext> = {}): ToolContext => ({ userId: 7, isAdmin: true, permissions: null, changed: new Set(), ...overrides });
@@ -12,6 +14,42 @@ beforeEach(() => {
   resetDatabase();
   db.document.findFirst.mockResolvedValue(page);
   db.user.findFirst.mockResolvedValue({ id: 7 });
+});
+
+const blockOf = (text: string) => JSON.parse(decodeURIComponent(/::link\[(.*)\]::/.exec(text)![1]));
+
+describe("link blocks", () => {
+  it("embeds YouTube videos in place of a Markdown link", async () => {
+    preview.mockResolvedValue({ title: "My 7 Year Guitar Progress", description: "bossabop guitar", image: "https://i.ytimg.com/vi/x/hq.jpg", siteName: "YouTube" });
+    db.document.findFirst.mockResolvedValue({ ...page, text: "Vidéos :\n- [Vidéo 1](https://www.youtube.com/watch?v=DEUcoJI5-30)\nFin" });
+    const result = await run("add_link_block", { id: 3, url: "https://www.youtube.com/watch?v=DEUcoJI5-30", replace_text: "- [Vidéo 1](https://www.youtube.com/watch?v=DEUcoJI5-30)" });
+    expect(result).toMatchObject({ ok: true, output: { mode: "embed", title: "My 7 Year Guitar Progress" } });
+    const text = db.document.update.mock.calls[0][0].data.text as string;
+    expect(text.split("\n")).toHaveLength(3);
+    expect(text).toMatch(/^Vidéos :\n::link\[.*\]::\nFin$/);
+    expect(blockOf(text)).toMatchObject({ url: "https://www.youtube.com/watch?v=DEUcoJI5-30", mode: "embed", title: "My 7 Year Guitar Progress", siteName: "YouTube" });
+  });
+
+  it("adds a preview card at the end, and a bare link when there is no preview", async () => {
+    preview.mockResolvedValue({ title: "FL Studio", description: "DAW", image: "", siteName: "Image-Line" });
+    await run("add_link_block", { id: 3, url: "https://www.image-line.com/" });
+    const text = db.document.update.mock.calls[0][0].data.text as string;
+    expect(text.startsWith("Actuel\n\n::link[")).toBe(true);
+    expect(blockOf(text)).toMatchObject({ mode: "preview", title: "FL Studio" });
+    expect(blockOf(text)).not.toHaveProperty("image");
+    preview.mockRejectedValue(new Error("down"));
+    await run("add_link_block", { id: 3, url: "https://example.com/page" });
+    expect(Object.keys(blockOf(db.document.update.mock.calls[1][0].data.text))).toEqual(["id", "url", "mode"]);
+  });
+
+  it("refuses bad URLs, modes, missing text and non-text pages", async () => {
+    expect(await run("add_link_block", { id: 3, url: "javascript:alert(1)" })).toMatchObject({ ok: false });
+    expect(await run("add_link_block", { id: 3, url: "https://a.fr", mode: "iframe" })).toMatchObject({ ok: false });
+    expect(await run("add_link_block", { id: 3, url: "https://a.fr", mode: "url", replace_text: "absent" })).toMatchObject({ ok: false, summary: expect.stringContaining("introuvable") });
+    db.document.findFirst.mockResolvedValue({ ...page, type: "TODO" });
+    expect(await run("add_link_block", { id: 3, url: "https://a.fr" })).toMatchObject({ ok: false });
+    expect(db.document.update).not.toHaveBeenCalled();
+  });
 });
 
 describe("page extra tools", () => {

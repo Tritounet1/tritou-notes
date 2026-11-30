@@ -78,6 +78,21 @@ describe("public page responses", () => {
     await expect(fetchPublicPage("https://example.com/page", AbortSignal.timeout(1000))).resolves.toEqual({ url: "https://example.com/page", body: "<title>Page</title>", contentType: "text/html; charset=utf-8" });
   });
 
+  it("reads only the first 512 KB of a big page (its head holds the preview tags)", async () => {
+    mocks.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+    mocks.get.mockImplementation((_url, _options, callback) => {
+      const head = Buffer.from('<meta property="og:title" content="FL Studio">');
+      const response = Readable.from([head, Buffer.alloc(400 * 1024, "a"), Buffer.alloc(400 * 1024, "b")]) as Readable & { statusCode: number; headers: object };
+      response.statusCode = 200;
+      response.headers = { "content-type": "text/html" };
+      queueMicrotask(() => callback(response));
+      return new EventEmitter();
+    });
+    const page = await fetchPublicPage("https://example.com/big", AbortSignal.timeout(1000));
+    expect(page.body.length).toBe(512 * 1024);
+    expect(extractLinkMetadata(page.body, page.url).title).toBe("FL Studio");
+  });
+
   it("rejects malformed redirect locations without crashing", async () => {
     mocks.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
     mocks.get.mockImplementation((_url, _options, callback) => {
@@ -123,9 +138,9 @@ describe("bounded preview fetching", () => {
     await expect(fetchPublicPage("https://example.com", AbortSignal.timeout(1000))).rejects.toThrow("redirections");
     expect(mocks.get).toHaveBeenCalledTimes(4);
   });
-  it("rejects responses larger than 512 KiB", async () => {
+  it("stops reading a response at 512 KiB", async () => {
     pageResponse(Buffer.alloc(512 * 1024 + 1));
-    await expect(fetchPublicPage("https://example.com", AbortSignal.timeout(1000))).rejects.toThrow("volumineuse");
+    expect((await fetchPublicPage("https://example.com", AbortSignal.timeout(1000))).body.length).toBe(512 * 1024);
   });
   it("propagates connection errors", async () => {
     mocks.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);

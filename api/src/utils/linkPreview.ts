@@ -77,7 +77,7 @@ export async function fetchPublicPage(input: string, signal: AbortSignal, redire
     const request = transport.get(url, {
       signal,
       lookup: (_hostname, options, callback) => options.all ? callback(null, [resolved]) : callback(null, resolved.address, resolved.family),
-      headers: { "User-Agent": "TritouNotes-LinkPreview/1.0", Accept: "text/html,application/json" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; TritouNotes-LinkPreview/1.0)", Accept: "text/html,application/json" },
     }, response => {
       const status = response.statusCode || 0;
       if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
@@ -91,16 +91,25 @@ export async function fetchPublicPage(input: string, signal: AbortSignal, redire
       if (status < 200 || status >= 300) { response.resume(); reject(new Error("Page indisponible.")); return; }
       const chunks: Buffer[] = [];
       let size = 0;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve({ url: url.href, body: Buffer.concat(chunks).toString("utf8"), contentType: response.headers["content-type"] || "" });
+      };
       response.on("data", (chunk: Buffer) => {
+        if (done) return;
+        // Big pages are read up to 512 KB: their <head> (title, Open Graph tags) comes first.
+        const room = 512 * 1024 - size;
+        chunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
         size += chunk.length;
-        if (size > 512 * 1024) {
-          response.destroy(new Error("Page trop volumineuse."));
-          return;
+        if (size >= 512 * 1024) {
+          finish();
+          response.destroy();
         }
-        chunks.push(chunk);
       });
-      response.on("error", reject);
-      response.on("end", () => resolve({ url: url.href, body: Buffer.concat(chunks).toString("utf8"), contentType: response.headers["content-type"] || "" }));
+      response.on("error", (error) => !done && reject(error));
+      response.on("end", finish);
     });
     request.on("error", reject);
   });
