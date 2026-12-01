@@ -32,6 +32,7 @@ const TodayPage = preloadable(() => import("./TodayPage"), (module) => module.To
 const QuickAddPage = preloadable(() => import("./QuickAddPage"), (module) => module.QuickAddPage);
 const GraphPage = preloadable(() => import("./GraphPage"), (module) => module.GraphPage);
 const AssistantPage = preloadable(() => import("./AssistantPage"), (module) => module.AssistantPage);
+const ReviewPage = preloadable(() => import("./ReviewPage"), (module) => module.ReviewPage);
 
 /**
  * The chunk of the page being opened starts downloading with the app, in parallel with the
@@ -54,6 +55,7 @@ const ROUTE_CHUNKS: [RegExp, { preload: () => Promise<unknown> }][] = [
   [/^\/assistant/, AssistantPage],
   [/^\/trash/, TrashPage],
   [/^\/today/, TodayPage],
+  [/^\/review/, ReviewPage],
   [/^\/graph/, GraphPage],
   [/^\/quick-add/, QuickAddPage],
 ];
@@ -268,6 +270,14 @@ export const App = () => {
             element={
               <ProtectedRoute>
                 <TodayPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/review"
+            element={
+              <ProtectedRoute>
+                <ReviewPage />
               </ProtectedRoute>
             }
           />

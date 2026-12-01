@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { notifyDocumentsChanged } from "../utils/documentEvents";
 import { NotificationBell } from "./NotificationBell";
 import { downloadFrom } from "../utils/download";
+import { useDueCards } from "../utils/flashcards";
 import { ImportDialog } from "./ImportDialog";
 import { FavoritesSection } from "./FavoritesSection";
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +22,7 @@ const icons = {
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5",
   sparkle: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z",
   today: "M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 14l2 2 4-4",
+  cards: "M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 9h6M9 13h4",
   graph: "M6 6a2 2 0 1 0 0 .1M18 8a2 2 0 1 0 0 .1M12 18a2 2 0 1 0 0 .1M7.7 7.2l8.6 1.6M7 7.8l4 8.4M17 9.8l-4 6.4",
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   code: "m8 8-5 4 5 4M16 8l5 4-5 4M14 4l-4 16",
@@ -176,6 +178,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   const navigate = useNavigate();
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const dueCards = useDueCards(isAuthenticated);
   if (!isAuthenticated) {
     return null;
   }
@@ -197,10 +200,11 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         : "text-ink-2 hover:bg-black/[0.04]"
     }`;
 
-  const navItem = (to: string, icon: string, label: string) => (
+  const navItem = (to: string, icon: string, label: string, badge?: number) => (
     <Link key={to} to={to} className={itemClass(isActive(to))}>
       <Icon d={icon} />
-      <span className="truncate">{label}</span>
+      <span className="flex-1 truncate">{label}</span>
+      {badge ? <span className="rounded-full bg-coral px-1.5 font-mono text-[10.5px] font-bold text-white">{badge > 99 ? "99+" : badge}</span> : null}
     </Link>
   );
 
@@ -248,6 +252,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         </button>
         {navItem("/dashboard", icons.home, "Accueil")}
         {navItem("/today", icons.today, "Aujourd’hui")}
+        {navItem("/review", icons.cards, "Réviser", dueCards)}
         {navItem("/graph", icons.graph, "Graphe des pages")}
         {hasPermission("useAiChatBot") && navItem("/assistant", icons.sparkle, "Assistant IA")}
         {showScraping && (

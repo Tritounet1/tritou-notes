@@ -4,6 +4,7 @@ import { fetchPublicPage, getLinkPreview } from "../utils/linkPreview";
 import { MAX_IMAGE_SIZE, prepareImage, storeImage } from "../utils/documentImageStorage";
 import { agenda } from "../services/todoService";
 import { semanticSearch } from "../services/semanticService";
+import { createCard } from "../services/flashcardService";
 import { COVER_PRESETS, reviseDocument } from "../utils/documentRevision";
 import { todayIn } from "../utils/todos";
 import { splitTitleEmoji } from "../utils/titleEmoji";
@@ -56,6 +57,35 @@ export const insertBlock = (text: string, block: string, replaceText?: unknown) 
 };
 
 export const pageExtraTools: Record<string, Tool> = {
+  add_flashcards: {
+    definition: {
+      name: "add_flashcards",
+      description:
+        "Ajoute des cartes de révision (question / réponse) à une page, pour l’utilisateur : elles apparaissent dans « Réviser » (répétition espacée). " +
+        "Questions courtes et précises, une notion par carte ; réponses en une à trois phrases.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "integer", description: "Page dont les cartes parlent" },
+          cards: { type: "array", items: { type: "object", properties: { question: { type: "string" }, answer: { type: "string" } }, required: ["question", "answer"] } },
+        },
+        required: ["id", "cards"],
+      },
+    },
+    run: async ({ id, cards }, ctx) => {
+      const page = await findPage(id);
+      if (!Array.isArray(cards) || !cards.length || cards.length > 100) throw new ToolError("`cards` : 1 à 100 cartes.");
+      let created = 0;
+      for (const card of cards) {
+        await createCard(ctx.userId, { documentId: page.id, question: card?.question, answer: card?.answer }).catch((error: Error) => {
+          throw new ToolError(error.message);
+        });
+        created += 1;
+      }
+      return { output: { ok: true, created }, summary: `${created} carte${created > 1 ? "s" : ""} de révision ajoutée${created > 1 ? "s" : ""} à ${label(page.title)}` };
+    },
+  },
+
   upload_image: {
     definition: {
       name: "upload_image",

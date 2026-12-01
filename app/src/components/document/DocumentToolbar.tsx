@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { CollabStatus } from "../../editor/collab";
 import type { CollabPeer } from "../../hooks/useCollab";
 import type { Document } from "../../hooks/useDocumentPersistence";
@@ -66,7 +66,9 @@ const MoreMenu = ({ items }: { items: { label: string; icon: string; run: () => 
 export const DocumentToolbar = ({
   document, title, text, isPublic, saving, collab, canModify, canDelete, canUseAi, openComments, showComments, showAiChat,
   onTogglePublic, onMove, onToggleFavorite, onToggleComments, onOpenHistory, onDelete, onToggleAiChat,
-}: DocumentToolbarProps) => (
+}: DocumentToolbarProps) => {
+  const navigate = useNavigate();
+  return (
     <header className="flex flex-wrap items-center justify-between gap-2.5 py-2.5 pl-5 pr-4 max-[839px]:flex-nowrap max-[839px]:gap-1 max-[839px]:pl-4 max-[839px]:pr-2">
       <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-1.5 text-sm text-muted max-[839px]:flex-1">
         <Link to="/dashboard" className="shrink-0 hover:text-ink max-[839px]:hidden">Pages</Link>
@@ -138,6 +140,9 @@ export const DocumentToolbar = ({
           <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" /></svg>
           {openComments > 0 && <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[10px] font-bold text-white">{openComments}</span>}
         </button>
+        <Link to={`/review?page=${document.id}`} aria-label="Réviser cette page (cartes)" title="Réviser cette page (cartes)" className="icon-btn h-[34px] w-[34px] rounded-[9px] text-ink-2 max-[839px]:hidden">
+          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 9h6M9 13h4" /></svg>
+        </Link>
         <ExportMenu title={title} type={document.type} text={text} subPages={document.children ?? []} documentId={document.id} />
         <button type="button" onClick={onOpenHistory} aria-label="Historique des versions" title="Historique des versions" className="icon-btn h-[34px] w-[34px] rounded-[9px] text-ink-2 max-[839px]:hidden">
           <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></svg>
@@ -165,10 +170,12 @@ export const DocumentToolbar = ({
             { label: document.favorite ? "Retirer des favoris" : "Ajouter aux favoris", icon: "m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z", run: onToggleFavorite, tone: document.favorite ? "text-coral-ink" : undefined },
             { label: "Commentaires", icon: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z", run: onToggleComments, badge: openComments },
             ...(canModify ? [{ label: "Déplacer", icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 13h6M13 10l3 3-3 3", run: onMove }] : []),
+            { label: "Réviser cette page", icon: "M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 9h6M9 13h4", run: () => navigate(`/review?page=${document.id}`) },
             { label: "Historique des versions", icon: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2", run: onOpenHistory },
             ...(canDelete ? [{ label: "Mettre à la corbeille", icon: "M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3", run: onDelete, tone: "text-danger-ink" }] : []),
           ]}
         />
       </div>
     </header>
-);
+  );
+};
