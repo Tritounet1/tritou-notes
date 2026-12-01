@@ -212,6 +212,48 @@ describe("scrapers and schedulers", () => {
   });
 });
 
+describe("scraper and scheduler import validation", () => {
+  const scrapers = (...list: unknown[]) => ({ format: "tritou-notes-scrapers", scrapers: list });
+  const schedulers = (...list: unknown[]) => ({ format: "tritou-notes-schedulers", schedulers: list });
+
+  it.each([
+    ["not an object", "x", /non reconnu/],
+    ["an empty list", { format: "tritou-notes-scrapers", scrapers: [] }, /rien à importer/],
+    ["too many items", scrapers(...Array.from({ length: 201 }, () => ({ name: "a" }))), /200 éléments/],
+    ["an item that is not an object", scrapers(3), /Élément 1 invalide/],
+    ["a base_url that is not a list", scrapers({ name: "a", base_url: "https://a.fr" }), /base_url/],
+    ["a browser that is not a boolean", scrapers({ name: "a", browser: "yes" }), /browser/],
+    ["a name that is not text", scrapers({ name: 4 }), /doit être un texte/],
+    ["a blank name", scrapers({ name: "  " }), /est requis/],
+    ["a too long description", scrapers({ name: "a", description: "x".repeat(5001) }), /dépasse 5000/],
+    ["a display template that is not an object", scrapers({ name: "a", display_template: [1] }), /doit être un objet/],
+    ["a too big display template", scrapers({ name: "a", display_template: { x: "y".repeat(100_001) } }), /trop volumineux/],
+  ])("refuses scrapers with %s", async (_name, body, error) => {
+    await expect(importScrapers(body)).rejects.toThrow(error);
+  });
+
+  it("imports a scraper with its template and pagination", async () => {
+    db.scraper.findMany.mockResolvedValue([{ name: "A" }, { name: "A (importé)" }]);
+    db.scraper.create.mockImplementation(async ({ data }: { data: { name: string } }) => ({ id: 1, name: data.name }));
+    await importScrapers(scrapers({ name: " A ", browser: true, next_page_selector: " a.next ", display_template: { title: "t" } }));
+    expect(db.scraper.create.mock.calls[0][0].data).toMatchObject({ name: "A (importé 2)", browser: true, next_page_selector: "a.next", display_template: { title: "t" }, description: "", code: "", max_pages: 1 });
+  });
+
+  it.each([
+    ["an invalid display", schedulers({ title: "a", display: "cards" }), /affichage invalide/],
+    ["urls that are not a list", schedulers({ title: "a", urls: "https://a.fr" }), /urls/],
+    ["a refused URL", schedulers({ title: "a", urls: ["file:///etc/passwd"] }), /URL refusée/],
+  ])("refuses schedulers with %s", async (_name, body, error) => {
+    await expect(importSchedulers(body)).rejects.toThrow(error);
+  });
+
+  it("imports a scheduler with its display and without cron", async () => {
+    db.scrapingScheduler.create.mockImplementation(async ({ data }: { data: { title: string } }) => ({ id: 4, title: data.title }));
+    await importSchedulers(schedulers({ title: "Veille", cron_expression: " ", display: { layout: "table", blocks: [{ type: "title", field: "title" }] } }));
+    expect(db.scrapingScheduler.create.mock.calls[0][0].data).toMatchObject({ cron_expression: null, display: { layout: "table" }, InstanceScrapes: { create: [] } });
+  });
+});
+
 describe("users", () => {
   it("exports users as CSV without password hashes", async () => {
     db.user.findMany.mockResolvedValue([

@@ -112,4 +112,21 @@ describe("semantic index upkeep", () => {
     expect(appQueue.add).toHaveBeenCalledWith("embed-page", { documentId: 8 }, expect.objectContaining({ jobId: "embed-8" }));
     expect(appQueue.upsertJobScheduler).toHaveBeenCalledWith("embed-sync", expect.anything(), expect.anything());
   });
+
+  it("keeps going when the queue is unavailable", async () => {
+    const { startSemanticIndexing } = await import("../services/semanticService");
+    const { appQueue } = await import("../config/queue");
+    const { documentEvents } = await import("../utils/documentEvents");
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    (appQueue.upsertJobScheduler as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis"));
+    (appQueue.add as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis"));
+    documentEvents.removeAllListeners("revised");
+    startSemanticIndexing();
+    documentEvents.emit("revised", { id: 9, text: "x", last_update: new Date() });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(error).toHaveBeenCalledWith("Could not schedule the semantic index sync:", expect.any(Error));
+    documentEvents.removeAllListeners("revised");
+    error.mockRestore();
+  });
 });
+

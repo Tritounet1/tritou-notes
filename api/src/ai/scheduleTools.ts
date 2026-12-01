@@ -21,7 +21,7 @@ export const scheduleTools: Record<string, Tool> = {
         where: { userId: ctx.userId },
         select: { id: true, title: true, prompt: true, cron: true, active: true, email: true, last_run_at: true, next_run_at: true, last_error: true },
       });
-      return { output: schedules, summary: `${count(schedules.length, "tâche planifiée")} listée${schedules.length > 1 ? "s" : ""}` };
+      return { output: schedules, summary: schedules.length > 1 ? `${schedules.length} tâches planifiées listées` : `${count(schedules.length, "tâche planifiée")} listée` };
     },
   },
 

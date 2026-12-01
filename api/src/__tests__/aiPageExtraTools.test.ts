@@ -137,3 +137,61 @@ describe("page extra tools", () => {
     expect((result.output as { read: boolean }[])[0].read).toBe(false);
   });
 });
+
+describe("page extra tools, edge cases", () => {
+  it("adds flashcards to a page and reports invalid ones", async () => {
+    db.flashcard.count.mockResolvedValue(0);
+    db.flashcard.create.mockImplementation(async ({ data }: { data: object }) => ({ id: 1, ease: 2.5, interval: 0, repetitions: 0, due: new Date(), ...data }));
+    expect(await run("add_flashcards", { id: 3, cards: [{ question: "Q ?", answer: "R" }] })).toMatchObject({ ok: true, summary: "1 carte de révision ajoutée à « Notes »" });
+    expect(await run("add_flashcards", { id: 3, cards: [{ question: "A", answer: "1" }, { question: "B", answer: "2" }] })).toMatchObject({ ok: true, output: { created: 2 } });
+    expect(await run("add_flashcards", { id: 3, cards: [] })).toMatchObject({ ok: false, summary: expect.stringContaining("1 à 100") });
+    expect(await run("add_flashcards", { id: 3, cards: [{ question: "", answer: "x" }] })).toMatchObject({ ok: false, summary: expect.stringContaining("Question") });
+    db.document.findFirst.mockResolvedValue(null);
+    expect(await run("add_flashcards", { id: 3, cards: [{ question: "Q", answer: "R" }] })).toMatchObject({ ok: false, summary: expect.stringContaining("n’existe pas") });
+  });
+
+  it("inserts an image with alt and caption at the end, only in text pages", async () => {
+    fetchPage.mockReset().mockResolvedValue({ url: "https://cdn.example/", body: "", contentType: "image/png", data: Buffer.from("png"), truncated: false });
+    images.prepareImage.mockReset().mockResolvedValue({ data: Buffer.from("webp"), width: 10, height: 10, mimeType: "image/webp" });
+    images.storeImage.mockReset().mockResolvedValue(undefined);
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/", alt: "Plan", caption: "Légende" })).toMatchObject({ ok: true });
+    expect(db.documentImage.create.mock.calls[0][0].data.filename).toBe("image");
+    expect(db.document.update.mock.calls[0][0].data.text).toMatch(/^Actuel\n\n::image\[.*\]::\n$/);
+    fetchPage.mockRejectedValue("offline");
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/x.png" })).toMatchObject({ ok: false, summary: expect.stringContaining("erreur réseau") });
+    db.document.findFirst.mockResolvedValue({ ...page, type: "TODO" });
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/x.png" })).toMatchObject({ ok: false, summary: expect.stringContaining("page texte") });
+  });
+
+  it("searches by meaning only when enabled", async () => {
+    expect(await run("semantic_search", { query: " " })).toMatchObject({ ok: false, summary: expect.stringContaining("requis") });
+    expect(await run("semantic_search", { query: 4 })).toMatchObject({ ok: false });
+    db.settings.findFirst.mockResolvedValue(null);
+    expect(await run("semantic_search", { query: "guitare", limit: 40 })).toMatchObject({ ok: false, summary: expect.stringContaining("pas activée") });
+  });
+
+  it("refuses an appearance change without anything to change", async () => {
+    expect(await run("set_page_appearance", { id: 3 })).toMatchObject({ ok: false, summary: expect.stringContaining("Indique") });
+  });
+
+  it("lists versions with a limit and without author, and refuses a foreign version", async () => {
+    db.documentHistory.findMany.mockResolvedValue([{ id: 1, name: null, created_at: new Date(), title: "Notes", text: "x", author: null }]);
+    expect(await run("list_versions", { id: 3, limit: 99 })).toMatchObject({ ok: true, output: [{ author: null, length: 1 }] });
+    expect(db.documentHistory.findMany.mock.calls[0][0].take).toBe(50);
+    db.documentHistory.findFirst.mockResolvedValue(null);
+    expect(await run("restore_version", { id: 3, versionId: 9 })).toMatchObject({ ok: false, summary: expect.stringContaining("n’appartient pas") });
+  });
+
+  it("restores a version with the same title without touching the tree", async () => {
+    db.documentHistory.findFirst.mockResolvedValue({ id: 9, title: "Notes", text: "Ancien", created_at: new Date("2026-11-01T10:00:00Z") });
+    const context = ctx();
+    expect(await run("restore_version", { id: 3, versionId: 9 }, context)).toMatchObject({ ok: true });
+    expect(context.treeChanged).toBeFalsy();
+  });
+
+  it("lists only unread notifications on demand", async () => {
+    db.notification.findMany.mockResolvedValue([]);
+    await run("list_notifications", { unreadOnly: true, limit: 0 });
+    expect(db.notification.findMany.mock.calls[0][0]).toMatchObject({ where: { userId: 7, read_at: null }, take: 1 });
+  });
+});

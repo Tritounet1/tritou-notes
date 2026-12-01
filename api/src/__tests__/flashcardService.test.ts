@@ -46,13 +46,20 @@ describe("revision cards", () => {
     db.flashcard.groupBy.mockResolvedValueOnce([{ documentId: 3, _count: { _all: 4 } }]).mockResolvedValueOnce([{ documentId: 3, _count: { _all: 2 } }]);
     db.document.findMany.mockResolvedValue([{ id: 3, title: "DNS", icon: "📖" }]);
     expect(await listCards(7)).toEqual({ decks: [{ documentId: 3, title: "DNS", icon: "📖", total: 4, due: 2 }] });
+    db.flashcard.groupBy.mockResolvedValueOnce([{ documentId: 3, _count: { _all: 4 } }, { documentId: 4, _count: { _all: 1 } }, { documentId: 5, _count: { _all: 1 } }]).mockResolvedValueOnce([]);
+    db.document.findMany.mockResolvedValue([{ id: 3, title: "DNS", icon: null }, { id: 4, title: "Accords", icon: null }]);
+    expect((await listCards(7)).decks!.map((deck) => deck.title)).toEqual(["", "Accords", "DNS"]);
     db.flashcard.findMany.mockResolvedValue([card]);
     expect((await dueCards(7, 3)).cards[0]).toMatchObject({ id: 5, next: { easy: "4 j" } });
     expect(db.flashcard.findMany.mock.lastCall![0].where).toMatchObject({ userId: 7, documentId: 3 });
   });
 
   it("generates cards with the AI, skipping questions already there", async () => {
-    ai.completeText.mockResolvedValue('[{"question":"DNS ?","answer":"Nom → IP"},{"question":"TTL ?","answer":"Durée du cache."}]');
+    ai.completeText.mockImplementation(async (_config: unknown, _messages: unknown, options?: { onUsage?: (usage: object) => void }) => {
+      options?.onUsage?.({ tokensIn: 5, tokensOut: 5, cost: 0 });
+      return '[{"question":"DNS ?","answer":"Nom → IP"},{"question":"TTL ?","answer":"Durée du cache."}]';
+    });
+    budget.recordUsage.mockRejectedValue(new Error("db"));
     db.flashcard.findMany.mockResolvedValue([{ question: "dns ?" }]);
     expect(await generateForPage(7, 3)).toEqual({ created: 1, skipped: 1 });
     expect(db.flashcard.createMany.mock.calls[0][0].data).toEqual([{ question: "TTL ?", answer: "Durée du cache.", userId: 7, documentId: 3 }]);
