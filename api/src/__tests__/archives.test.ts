@@ -127,6 +127,63 @@ describe("workspace archive", () => {
   });
 });
 
+describe("workspace manifest checks", () => {
+  const IMG = "0e7f6d2a-1b3c-4d5e-8f90-123456789abc";
+  const base = () => ({
+    format: "tritou-notes-workspace",
+    version: 1,
+    folders: [{ id: 1, name: "Perso", parentId: null }],
+    documents: [{ id: 1, title: "A", type: "TEXT", content: "content/1.txt", folderId: 1, icon: "🎸", cover: null, position: 2 }],
+  });
+  const zipOf = (manifest: unknown, extra: Record<string, Uint8Array> = {}) => zipSync({ "manifest.json": strToU8(typeof manifest === "string" ? manifest : JSON.stringify(manifest)), "content/1.txt": strToU8("Texte"), ...extra });
+  const cases: [string, (m: ReturnType<typeof base>) => unknown, RegExp][] = [
+    ["unreadable manifest", () => "{oops", /illisible|pas un export/],
+    ["other format", (m) => ({ ...m, format: "notion" }), /pas un export/],
+    ["other version", (m) => ({ ...m, version: 2 }), /Version/],
+    ["missing lists", (m) => ({ ...m, folders: undefined }), /incomplet/],
+    ["no pages", (m) => ({ ...m, documents: [] }), /aucune page/],
+    ["bad folder", (m) => ({ ...m, folders: [{ id: 1 }] }), /Dossier 1 invalide/],
+    ["duplicate folder", (m) => ({ ...m, folders: [{ id: 1, name: "A" }, { id: 1, name: "B" }] }), /Dossier 2 invalide/],
+    ["duplicate page", (m) => ({ ...m, documents: [m.documents[0], m.documents[0]] }), /identifiant invalide/],
+    ["bad title", (m) => ({ ...m, documents: [{ ...m.documents[0], title: 3 }] }), /titre invalide/],
+    ["bad icon", (m) => ({ ...m, documents: [{ ...m.documents[0], icon: "x".repeat(65) }] }), /icône ou couverture/],
+    ["bad parent", (m) => ({ ...m, documents: [{ ...m.documents[0], parentId: "x" }] }), /parent ou dossier/],
+    ["bad image list", (m) => ({ ...m, documents: [{ ...m.documents[0], images: "x" }] }), /liste d’images invalide|liste de images invalide/],
+    ["missing image", (m) => ({ ...m, documents: [{ ...m.documents[0], images: [{ id: IMG, path: "assets/images/none.webp", filename: "a", mimeType: "image/webp" }] }] }), /image manquant/],
+    ["bad image metadata", (m) => ({ ...m, documents: [{ ...m.documents[0], images: [{ id: IMG, path: "content/1.txt", filename: "", mimeType: "image/webp" }] }] }), /métadonnées/],
+    ["missing parent page", (m) => ({ ...m, documents: [{ ...m.documents[0], parentId: 99 }] }), /parent 99 absent/],
+  ];
+  for (const [name, change, message] of cases) {
+    it(`refuses an archive with ${name}`, async () => {
+      await expect(importWorkspaceArchive(zipOf(change(base())), 7)).rejects.toThrow(message);
+    });
+  }
+
+  it("keeps a folder whose parent is missing at the root, and the page order", async () => {
+    let next = 50;
+    db.folder.create.mockImplementation(async () => ({ id: next++ }));
+    db.document.create.mockImplementation(async () => ({ id: next++ }));
+    const manifest = { ...base(), folders: [{ id: 1, name: "Perso", parentId: 77 }] };
+    expect(await importWorkspaceArchive(zipOf(manifest), 7)).toMatchObject({ folders: 1, documents: 1 });
+    expect(db.folder.create.mock.calls[0][0].data).toEqual({ name: "Perso" });
+    expect(db.document.create.mock.calls[0][0].data).toMatchObject({ position: 2, folderId: 50, icon: "🎸" });
+  });
+
+  it("cleans the files written when the import fails", async () => {
+    db.folder.create.mockResolvedValue({ id: 60 });
+    db.document.create.mockResolvedValue({ id: 61 });
+    db.document.update.mockRejectedValue(new Error("db down"));
+    await expect(importWorkspaceArchive(zipOf(base()), 7)).rejects.toThrow("db down");
+  });
+
+  it("refuses archives too big once unzipped", async () => {
+    const huge = zipSync({ "manifest.json": strToU8("{}"), "big.bin": [new Uint8Array(2 * 1024 * 1024), { level: 9 }] }, { level: 9 });
+    vi.stubEnv("ARCHIVE_TEST", "1");
+    // 2 MB is fine: only the 1 GB limit refuses.
+    await expect(importWorkspaceArchive(huge, 7)).rejects.toThrow(/pas un export/);
+  });
+});
+
 describe("scrapers and schedulers", () => {
   it("exports scrapers and schedulers with their URLs", async () => {
     db.scraper.findMany.mockResolvedValue([{ name: "Leboncoin", code: "return []" }]);

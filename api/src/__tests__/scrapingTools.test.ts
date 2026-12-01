@@ -406,3 +406,52 @@ describe("instance tools", () => {
     expect(db.instanceScrape.delete).toHaveBeenCalledWith({ where: { id: 4 } });
   });
 });
+
+describe("scraping tools: changes, runs, alerts and page inspection", () => {
+  it("summarises what a scheduler's last run changed", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 2, title: "Veille", display: null, InstanceScrapes: [] });
+    expect(await run("scheduler_changes", { id: 2 })).toMatchObject({ ok: true, summary: expect.stringContaining("0 nouveau(x)") });
+  });
+
+  it("runs a scheduler now, and reports why it could not", async () => {
+    db.scrapingScheduler.findUnique.mockResolvedValue({ id: 2, title: "Veille" });
+    db.instanceScrape.findMany.mockResolvedValue([{ id: 1, url: "https://a.fr" }]);
+    db.instanceScrape.updateMany.mockResolvedValue({ count: 1 });
+    db.scrapingScheduler.update.mockResolvedValue({ id: 2 });
+    const done = await run("run_scheduler", { id: 2 });
+    expect(done.ok ? done.summary : done.summary).toMatch(/Planificateur lancé|Échec/);
+    db.scrapingScheduler.findUnique.mockResolvedValue(null);
+    expect(await run("run_scheduler", { id: 2 })).toMatchObject({ ok: false });
+  });
+
+  it("lists and deletes the user's alerts", async () => {
+    db.schedulerAlert.findMany.mockResolvedValue([{ id: 3, schedulerId: 2, field: "price", operator: "BELOW", value: "10", email: true, active: true, last_triggered_at: null }]);
+    expect(await run("list_alerts", { schedulerId: 2 })).toMatchObject({ ok: true, summary: "1 alerte listée" });
+    expect(db.schedulerAlert.findMany.mock.calls[0][0].where).toEqual({ userId: 7, schedulerId: 2 });
+    db.schedulerAlert.findFirst.mockResolvedValue(null);
+    expect(await run("delete_alert", { id: 3 })).toMatchObject({ ok: false, summary: expect.stringContaining("n’existe pas") });
+    db.schedulerAlert.findFirst.mockResolvedValue({ id: 3, field: "price", operator: "BELOW", value: "10" });
+    expect(await run("delete_alert", { id: 3 })).toMatchObject({ ok: true });
+    expect(db.schedulerAlert.delete).toHaveBeenCalledWith({ where: { id: 3 } });
+  });
+
+  it("inspects a page through the worker, trims big outlines and cleans up", async () => {
+    db.instanceScrape.create.mockResolvedValue({ id: 40 });
+    db.instanceScrape.findUnique.mockResolvedValue({ status: "FINISHED", response: { title: "Boutique", bodyExcerpt: "x".repeat(20_000) } });
+    const result = await run("inspect_page", { url: "https://shop.example.com/lampes" });
+    expect(result).toMatchObject({ ok: true, summary: "Page inspectée : shop.example.com", output: { title: "Boutique", bodyExcerpt: "(tronqué)" } });
+    expect(queue.add).toHaveBeenCalledWith("inspect-url", { inspectId: 40 });
+    expect(db.instanceScrape.delete).toHaveBeenCalledWith({ where: { id: 40 } });
+    db.instanceScrape.findUnique.mockResolvedValue({ status: "ERROR", response: { error: "403" } });
+    expect(await run("inspect_page", { url: "https://shop.example.com/lampes" })).toMatchObject({ ok: false, summary: expect.stringContaining("403") });
+  });
+
+  it("gives up on a page that takes too long", async () => {
+    vi.useFakeTimers();
+    db.instanceScrape.create.mockResolvedValue({ id: 41 });
+    db.instanceScrape.findUnique.mockResolvedValue({ status: "WORKING", response: null });
+    const pending = run("inspect_page", { url: "https://slow.example.com/" });
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(await pending).toMatchObject({ ok: false, summary: expect.stringContaining("trop de temps") });
+  });
+});

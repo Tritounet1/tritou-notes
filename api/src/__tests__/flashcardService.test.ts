@@ -31,7 +31,7 @@ describe("revision cards", () => {
     db.flashcard.findFirst.mockResolvedValue(card);
     db.flashcard.update.mockImplementation(async ({ data }: { data: object }) => ({ ...card, ...data }));
     expect(await updateCard(7, 5, { answer: "Traduit un nom" })).toMatchObject({ answer: "Traduit un nom" });
-    expect(db.flashcard.findFirst.mock.calls.at(-1)![0].where).toEqual({ id: 5, userId: 7 });
+    expect(db.flashcard.findFirst.mock.lastCall![0].where).toEqual({ id: 5, userId: 7 });
     expect(await deleteCard(7, 5)).toEqual({ ok: true });
   });
 
@@ -48,7 +48,7 @@ describe("revision cards", () => {
     expect(await listCards(7)).toEqual({ decks: [{ documentId: 3, title: "DNS", icon: "📖", total: 4, due: 2 }] });
     db.flashcard.findMany.mockResolvedValue([card]);
     expect((await dueCards(7, 3)).cards[0]).toMatchObject({ id: 5, next: { easy: "4 j" } });
-    expect(db.flashcard.findMany.mock.calls.at(-1)![0].where).toMatchObject({ userId: 7, documentId: 3 });
+    expect(db.flashcard.findMany.mock.lastCall![0].where).toMatchObject({ userId: 7, documentId: 3 });
   });
 
   it("generates cards with the AI, skipping questions already there", async () => {
@@ -66,5 +66,32 @@ describe("revision cards", () => {
     db.flashcard.create.mockImplementation(async ({ data }: { data: object }) => ({ ...card, ...data }));
     const result = await runTool("add_flashcards", JSON.stringify({ id: 3, cards: [{ question: "TCP ?", answer: "Fiable." }] }), { userId: 7, isAdmin: true, permissions: null, changed: new Set() });
     expect(result).toMatchObject({ ok: true, output: { created: 1 } });
+  });
+});
+
+describe("revision cards: edge cases", () => {
+  it("lists one page's cards, counts due ones, and refuses unknown or full pages", async () => {
+    const { listCards, dueCount, createCard: create, generateForPage: generate } = await import("../services/flashcardService");
+    db.flashcard.findMany.mockResolvedValue([card]);
+    expect((await listCards(7, 3)).cards).toHaveLength(1);
+    db.flashcard.count.mockResolvedValue(4);
+    expect(await dueCount(7)).toEqual({ due: 4 });
+    db.flashcard.groupBy.mockResolvedValueOnce([{ documentId: 9, _count: { _all: 1 } }]).mockResolvedValueOnce([]);
+    db.document.findMany.mockResolvedValue([]);
+    expect((await listCards(7)).decks).toEqual([{ documentId: 9, title: "", icon: null, total: 1, due: 0 }]);
+    db.flashcard.count.mockResolvedValue(500);
+    await expect(create(7, { documentId: 3, question: "Q", answer: "A" })).rejects.toThrow(/500 cartes/);
+    db.document.findFirst.mockResolvedValue(null);
+    await expect(create(7, { documentId: 99, question: "Q", answer: "A" })).rejects.toThrow(/Page introuvable/);
+    db.document.findFirst.mockResolvedValue({ id: 3, title: "Liste", text: "{}", type: "TODO" });
+    await expect(generate(7, 3)).rejects.toThrow(/page texte/);
+  });
+
+  it("creates nothing when the AI only repeats existing questions", async () => {
+    const { generateForPage: generate } = await import("../services/flashcardService");
+    ai.completeText.mockResolvedValue('[{"question":"DNS ?","answer":"x"}]');
+    db.flashcard.findMany.mockResolvedValue([{ question: "DNS ?" }]);
+    expect(await generate(7, 3)).toEqual({ created: 0, skipped: 1 });
+    expect(db.flashcard.createMany).not.toHaveBeenCalled();
   });
 });
