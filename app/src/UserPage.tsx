@@ -162,7 +162,7 @@ export const UserPage = () => {
   );
 
   return (
-    <div className="max-w-[1120px] mx-auto px-6 sm:px-10 pt-10 pb-16 flex flex-col gap-7">
+    <div className="max-w-[1120px] mx-auto px-5 sm:px-10 pt-6 sm:pt-10 pb-16 flex flex-col gap-7">
       <div className="flex items-center gap-3">
         <button
           type="button"

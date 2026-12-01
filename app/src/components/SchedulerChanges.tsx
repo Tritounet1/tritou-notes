@@ -47,7 +47,7 @@ export const SchedulerChanges = ({ schedulerId, refreshKey }: { schedulerId: num
   const compared = (urls ?? []).filter((url) => url.previousAt);
 
   return (
-    <section className="card flex flex-col gap-4 p-6">
+    <section className="card flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="section-title">Dernière exécution</h2>
         <button

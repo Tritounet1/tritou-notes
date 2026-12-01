@@ -125,7 +125,7 @@ const Shell = ({ children }: { children: ReactNode }) => {
   if (!isAuthenticated) return <>{children}</>;
   return (
     <div className="min-h-screen flex flex-wrap items-start">
-      <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-2 bg-frame/95 px-3 py-2 backdrop-blur min-[840px]:hidden">
+      <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-2 border-b border-line-soft bg-paper/95 px-3 py-2 backdrop-blur min-[840px]:hidden">
         <button type="button" onClick={() => setNavOpen(true)} aria-label="Ouvrir le menu" aria-expanded={navOpen} aria-controls="app-sidebar" className="icon-btn">
           <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round"><path d="M4 7h16M4 12h10M4 17h16" /></svg>
         </button>
@@ -145,7 +145,7 @@ const Shell = ({ children }: { children: ReactNode }) => {
       >
         <Navigation onSearch={() => { setNavOpen(false); setPaletteOpen(true); }} />
       </div>
-      <main className="paper flex-[999_1_560px] min-w-0 m-2.5 min-h-[calc(100vh-20px)] overflow-hidden max-[839px]:mb-[calc(72px+env(safe-area-inset-bottom))]">{children}</main>
+      <main className="paper flex-[999_1_560px] min-w-0 m-2.5 min-h-[calc(100vh-20px)] overflow-hidden max-[839px]:m-0 max-[839px]:mb-[calc(56px+env(safe-area-inset-bottom))] max-[839px]:min-h-[calc(100dvh-55px-56px-env(safe-area-inset-bottom))] max-[839px]:rounded-none max-[839px]:shadow-none">{children}</main>
       <MobileTabBar onMenu={() => setNavOpen(true)} />
       {quickAdd && (
         <Dialog onClose={() => setQuickAdd(false)} className="modal flex max-w-lg flex-col gap-4 p-6" labelledBy="quick-add-title">

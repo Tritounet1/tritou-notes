@@ -71,7 +71,7 @@ export const TodayPage = () => {
   const dueToday = groups.slice(0, 2).reduce((n, group) => n + group.items.length, 0);
 
   return (
-    <div className="mx-auto flex max-w-[760px] flex-col gap-7 px-6 pt-10 pb-16 sm:px-10">
+    <div className="mx-auto flex max-w-[760px] flex-col gap-7 px-5 pt-6 pb-16 sm:px-10 sm:pt-10">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-end gap-3">
           <h1 className="page-title mr-auto">Aujourd’hui</h1>

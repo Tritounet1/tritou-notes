@@ -452,7 +452,7 @@ export const TodoEditor = ({ data, onChange, readOnly = false }: TodoEditorProps
       )}
 
       {!readOnly && total > 0 && (
-        <p className="px-2 text-xs text-muted/80">
+        <p className="px-2 text-xs text-muted/80 [@media(pointer:coarse)]:hidden">
           Entrée : nouvelle tâche · Tab / Maj+Tab : sous-tâche · Maj+Entrée : note · ⌘/Ctrl+Entrée : cocher · Alt+↑/↓ : déplacer
         </p>
       )}

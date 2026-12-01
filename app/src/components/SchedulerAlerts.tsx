@@ -80,7 +80,7 @@ export const SchedulerAlerts = ({ schedulerId }: { schedulerId: number }) => {
   };
 
   return (
-    <section className="card flex flex-col gap-4 p-6">
+    <section className="card flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="section-title">Alertes</h2>
         <p className="text-[13px] text-muted">

@@ -98,7 +98,7 @@ export const GraphPage = () => {
   );
 
   return (
-    <div className="flex h-[calc(100vh-20px)] min-h-[480px] flex-col max-[839px]:h-[calc(100dvh-160px)]">
+    <div className="flex h-[calc(100vh-20px)] min-h-[480px] flex-col max-[839px]:h-[calc(100dvh-55px-56px-env(safe-area-inset-bottom))] max-[839px]:min-h-0">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line-soft px-5 py-3">
         <h1 className="font-display text-xl font-bold text-ink">Graphe des pages</h1>
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Trouver une page…" aria-label="Trouver une page dans le graphe" className="input min-h-8 w-52 text-xs" />

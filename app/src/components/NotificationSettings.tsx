@@ -86,7 +86,7 @@ export const NotificationSettings = ({ onFeedback }: { onFeedback: (message: str
   const typeHelp = TYPES.find((type) => type.value === form?.type)?.help;
 
   return (
-    <section className="card flex flex-col gap-5 p-6">
+    <section className="card flex flex-col gap-5 p-4 sm:p-6">
       {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">

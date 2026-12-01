@@ -106,7 +106,7 @@ export const SchedulerDisplayEditor = ({ schedulerId }: SchedulerDisplayEditorPr
   };
 
   return (
-    <section className="card p-6 flex flex-col gap-4">
+    <section className="card p-4 sm:p-6 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h2 className="section-title">Affichage dans les pages</h2>

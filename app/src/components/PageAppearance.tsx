@@ -82,7 +82,7 @@ export const CoverPicker = ({ value, onChange }: { value: string | null; onChang
 export const IconPicker = ({ value, editable, onChange, fallback }: { value: string | null; editable: boolean; onChange: (icon: string | null) => void; fallback: ReactNode }) => {
   const { open, setOpen, ref } = usePopover();
   const badge = (
-    <span className={`relative flex h-[72px] w-[72px] -rotate-6 items-center justify-center rounded-[20px] shadow-[0_0_0_5px_var(--color-paper)] ${value ? "bg-paper text-[40px]" : "bg-ink text-neon"}`}>
+    <span className={`relative flex h-[72px] w-[72px] -rotate-6 items-center justify-center rounded-[20px] shadow-[0_0_0_5px_var(--color-paper)] max-[639px]:h-14 max-[639px]:w-14 max-[639px]:rounded-2xl ${value ? "bg-paper text-[40px] max-[639px]:text-[30px]" : "bg-ink text-neon"}`}>
       {value ?? fallback}
     </span>
   );

@@ -373,7 +373,7 @@ export const ScraperPage = () => {
         </div>
       )}
 
-      <div className="max-w-[1120px] mx-auto px-6 sm:px-10 pt-10 pb-16 flex flex-col gap-7">
+      <div className="max-w-[1120px] mx-auto px-5 sm:px-10 pt-6 sm:pt-10 pb-16 flex flex-col gap-7">
         {/* Header */}
         <header className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
@@ -438,7 +438,7 @@ export const ScraperPage = () => {
         </header>
 
         {/* Configuration */}
-        <section className="card p-6 flex flex-col gap-5">
+        <section className="card p-4 sm:p-6 flex flex-col gap-5">
           <h2 className="section-title">Configuration</h2>
 
           <label className="label">
@@ -574,7 +574,7 @@ return productsDetails;`}
         </section>
 
         {/* Template d'affichage */}
-        <section className="card p-6 flex flex-col gap-4">
+        <section className="card p-4 sm:p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="section-title">Template d'affichage</h2>

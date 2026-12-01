@@ -238,7 +238,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         <button
           type="button"
           onClick={onSearch}
-          className="flex items-center gap-2.5 px-2.5 min-h-9 mb-0.5 rounded-[9px] border border-line-strong bg-paper-soft text-sm text-muted hover:text-ink transition cursor-pointer"
+          className="flex items-center gap-2.5 px-2.5 min-h-9 mb-2 rounded-[9px] border border-line-strong bg-paper-soft text-sm text-muted hover:text-ink transition cursor-pointer"
         >
           <Icon d={icons.search} className="w-4 h-4" />
           <span className="flex-1 text-left">Rechercher</span>
@@ -262,21 +262,25 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
       {/* Only the pages scroll; the rest of the sidebar stays in place. */}
       <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain border-t border-line-soft px-1 pt-3 [scrollbar-width:thin]">
         <FavoritesSection />
-        <PageTree />
+        <PageTree
+          footer={
+            hasPermission("createDocument") && (
+              <button
+                type="button"
+                onClick={createPage}
+                className="mt-1 flex min-h-8 w-full cursor-pointer items-center gap-2.5 rounded-[9px] border border-dashed border-stone-line px-2.5 text-sm text-muted transition hover:border-muted hover:bg-black/[0.04] hover:text-ink"
+              >
+                <Icon d={icons.plus} className="h-4 w-4" />
+                Nouvelle page
+              </button>
+            )
+          }
+        />
       </div>
 
       {hasPermission("createDocument") && importing && <ImportDialog onClose={() => setImporting(false)} />}
       <div className="flex flex-col gap-2">
-        {hasPermission("createDocument") && (
-          <button
-            type="button"
-            onClick={createPage}
-            className="flex items-center justify-center gap-2 min-h-9 rounded-[10px] border-[1.5px] border-dashed border-stone-line text-sm font-medium text-ink-2 hover:border-muted hover:text-ink transition cursor-pointer"
-          >
-            <Icon d={icons.plus} className="w-4 h-4" />
-            Nouvelle page
-          </button>
-        )}
+
         <UserMenu
           name={user?.username ?? ""}
           role={isAdmin ? "ADMIN" : "MEMBRE"}

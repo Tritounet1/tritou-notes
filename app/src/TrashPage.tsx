@@ -78,7 +78,7 @@ export const TrashPage = () => {
   };
 
   return (
-    <div className="mx-auto flex max-w-[860px] flex-col gap-7 px-6 pt-10 pb-16 sm:px-10">
+    <div className="mx-auto flex max-w-[860px] flex-col gap-7 px-5 pt-6 pb-16 sm:px-10 sm:pt-10">
       {confirmDialog}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">

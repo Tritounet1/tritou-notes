@@ -318,7 +318,7 @@ export const ScrapingSchedulerPage = () => {
   ].filter((i) => i.value);
 
   return (
-    <div className="max-w-[1120px] mx-auto px-6 sm:px-10 pt-10 pb-16 flex flex-col gap-7">
+    <div className="max-w-[1120px] mx-auto px-5 sm:px-10 pt-6 sm:pt-10 pb-16 flex flex-col gap-7">
       {confirmDialog}
       <header className="flex flex-col gap-4">
         <button
@@ -371,7 +371,7 @@ export const ScrapingSchedulerPage = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 flex flex-col gap-6">
-          <section className="card p-6 flex flex-col gap-4">
+          <section className="card p-4 sm:p-6 flex flex-col gap-4">
             <h2 className="section-title">Configuration</h2>
             <label className="label">
               Titre
@@ -423,7 +423,7 @@ export const ScrapingSchedulerPage = () => {
             </div>
           </section>
 
-          <section className="card p-6 flex flex-col gap-4">
+          <section className="card p-4 sm:p-6 flex flex-col gap-4">
             <h2 className="section-title">Instances de scraping</h2>
             <div className="flex flex-wrap gap-2">
               <input
@@ -452,7 +452,25 @@ export const ScrapingSchedulerPage = () => {
             </div>
 
             {scheduler.InstanceScrapes && scheduler.InstanceScrapes.length > 0 ? (
-              <div className="overflow-x-auto border border-line rounded-[14px]">
+              <>
+              {/* Phones: one card per URL. */}
+              <ul className="flex flex-col divide-y divide-line-soft rounded-[14px] border border-line sm:hidden">
+                {scheduler.InstanceScrapes.map((instance) => (
+                  <li key={instance.id} className="flex items-center gap-2 pr-2">
+                    <button type="button" onClick={() => handleOpenInstanceHistory(instance)} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition active:bg-paper-warm">
+                      <span className="truncate font-mono text-[12.5px] text-ink">{instance.url}</span>
+                      <span className="flex items-center gap-2 text-xs text-muted">
+                        <InstancePill status={instance.status} />
+                        <span className="font-mono">{formatDate(instance.last_update)}</span>
+                      </span>
+                    </button>
+                    <button type="button" onClick={() => handleDeleteInstance(instance.id)} className="icon-btn shrink-0 hover:text-danger" aria-label="Supprimer l’instance">
+                      <Icon d="M6 6l12 12M18 6L6 18" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="overflow-x-auto border border-line rounded-[14px] max-[639px]:hidden">
                 <table className="w-full min-w-[520px] border-collapse text-sm">
                   <thead>
                     <tr className="text-left text-xs font-medium text-muted">
@@ -503,6 +521,7 @@ export const ScrapingSchedulerPage = () => {
                   </tbody>
                 </table>
               </div>
+              </>
             ) : (
               <p className="py-8 text-center text-sm text-muted border border-dashed border-line-strong rounded-[14px]">
                 Aucune instance de scraping
@@ -511,7 +530,7 @@ export const ScrapingSchedulerPage = () => {
           </section>
         </div>
 
-        <aside className="card bg-paper-warm p-6 flex flex-col gap-4 lg:sticky lg:top-8">
+        <aside className="card bg-paper-warm p-4 sm:p-6 flex flex-col gap-4 lg:sticky lg:top-8">
           <h2 className="section-title">Informations</h2>
           <dl className="flex flex-col gap-3.5">
             {infos.map((info) => (

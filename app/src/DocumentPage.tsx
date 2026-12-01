@@ -230,13 +230,13 @@ export const DocumentPage = () => {
         {(() => {
           const cover = coverStyle(document.cover, typeStyle.cover);
           return (
-            <div className={`group relative mx-3 h-[140px] rounded-[14px] sm:h-[180px] ${cover.className}`} style={cover.style}>
+            <div className={`group relative mx-3 h-[96px] rounded-[14px] sm:h-[180px] max-[839px]:mx-0 max-[839px]:rounded-none ${cover.className}`} style={cover.style}>
               {canModify && <CoverPicker value={document.cover ?? null} onChange={(next) => void saveAppearance({ cover: next })} />}
             </div>
           );
         })()}
 
-        <div className="relative mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10">
+        <div className="relative mx-auto flex max-w-[760px] flex-col gap-[18px] px-5 sm:px-10 max-[639px]:gap-3">
           {/* Outline of the page in the right margin (wide screens, three titles or more). */}
           {document.type === "TEXT" && !showComments && !showAiChat && headings.length >= 3 && (
             <aside aria-label="Sommaire de la page" className="absolute top-0 left-full hidden h-full w-52 2xl:block">
@@ -267,15 +267,15 @@ export const DocumentPage = () => {
               }}
               placeholder="Sans titre"
               aria-label="Titre du document"
-              className="w-full bg-transparent font-display text-[36px] leading-[1.05] font-bold tracking-[-0.03em] text-ink outline-none placeholder:text-line-strong sm:text-[46px]"
+              className="w-full bg-transparent font-display text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-ink outline-none placeholder:text-line-strong sm:text-[46px]"
             />
           ) : (
-            <h1 className="font-display text-[36px] leading-[1.05] font-bold tracking-[-0.03em] text-ink sm:text-[46px]">
+            <h1 className="font-display text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-ink sm:text-[46px]">
               {title || "Sans titre"}
             </h1>
           )}
 
-          <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-sm leading-relaxed">
+          <dl className="grid grid-cols-[120px_1fr] gap-y-1.5 text-sm leading-relaxed max-[639px]:grid-cols-[auto_1fr] max-[639px]:gap-x-3 max-[639px]:text-[13px]">
             <dt className="text-muted">Type</dt>
             <dd><span className={`pill font-medium ${typeStyle.chip}`}>{typeStyle.label}</span></dd>
             <dt className="text-muted">Modifié</dt>
@@ -375,7 +375,7 @@ export const DocumentPage = () => {
 
       {/* AI Chat Panel */}
       {canUseAi && showAiChat && (
-        <aside aria-label="Assistant IA" className="flex min-h-[520px] min-w-0 flex-[1_1_340px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:border-t-0 xl:border-l">
+        <aside aria-label="Assistant IA" className="flex min-h-[520px] min-w-0 flex-[1_1_340px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:border-t-0 xl:border-l max-[839px]:fixed max-[839px]:inset-x-0 max-[839px]:top-0 max-[839px]:bottom-0 max-[839px]:z-50 max-[839px]:min-h-0 max-[839px]:border-t-0 max-[839px]:pb-[env(safe-area-inset-bottom)]">
           <Suspense fallback={<p className="m-auto text-sm text-muted">Chargement de l’assistant…</p>}>
             <AiChat
               documentId={document.id}
@@ -388,7 +388,7 @@ export const DocumentPage = () => {
       )}
 
       {isAuthenticated && showComments && (
-        <aside aria-label="Commentaires" className="flex min-h-[420px] min-w-0 flex-[1_1_320px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:max-w-[400px] xl:border-t-0 xl:border-l">
+        <aside aria-label="Commentaires" className="flex min-h-[420px] min-w-0 flex-[1_1_320px] flex-col border-t border-line-soft bg-paper-warm xl:h-full xl:min-h-0 xl:max-w-[400px] xl:border-t-0 xl:border-l max-[839px]:fixed max-[839px]:inset-x-0 max-[839px]:top-0 max-[839px]:bottom-0 max-[839px]:z-50 max-[839px]:min-h-0 max-[839px]:border-t-0 max-[839px]:pb-[env(safe-area-inset-bottom)]">
           <CommentsPanel
             documentId={document.id}
             threads={threads}

@@ -250,7 +250,7 @@ export const SettingsPage = () => {
   const initials = (user?.username ?? "?").slice(0, 2).toUpperCase();
 
   return (
-    <div className="max-w-[1000px] mx-auto px-6 sm:px-10 pt-10 pb-16 flex flex-col gap-7">
+    <div className="max-w-[1000px] mx-auto px-5 sm:px-10 pt-6 sm:pt-10 pb-16 flex flex-col gap-7">
       {confirmDialog}
       <h1 className="page-title">Paramètres</h1>
 
@@ -265,8 +265,9 @@ export const SettingsPage = () => {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-8 items-start">
-        <div role="tablist" aria-label="Sections" className="flex-[1_1_180px] flex flex-col gap-0.5">
+      <div className="flex flex-wrap gap-8 items-start max-[639px]:gap-5">
+        {/* Phones: the sections as a row of tabs that scrolls sideways. */}
+        <div role="tablist" aria-label="Sections" className="flex-[1_1_180px] flex flex-col gap-0.5 max-[639px]:-mx-5 max-[639px]:flex-[1_1_100%] max-[639px]:flex-row max-[639px]:overflow-x-auto max-[639px]:px-5 max-[639px]:[scrollbar-width:none]">
           {tabs.map(([key, label]) => (
             <button
               key={key}
@@ -274,7 +275,7 @@ export const SettingsPage = () => {
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`text-left rounded-[9px] px-3 min-h-[38px] text-sm transition cursor-pointer ${
+              className={`text-left rounded-[9px] px-3 min-h-[38px] text-sm transition cursor-pointer max-[639px]:shrink-0 max-[639px]:whitespace-nowrap ${
                 tab === key ? "bg-chip text-ink font-semibold" : "text-ink-2 hover:bg-paper-soft"
               }`}
             >

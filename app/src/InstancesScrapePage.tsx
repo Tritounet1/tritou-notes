@@ -130,7 +130,7 @@ export const InstancesScrapePage = () => {
   }
 
   return (
-    <div className="max-w-[1120px] mx-auto px-6 sm:px-10 pt-10 pb-16 flex flex-col gap-7">
+    <div className="max-w-[1120px] mx-auto px-5 sm:px-10 pt-6 sm:pt-10 pb-16 flex flex-col gap-7">
       <header className="flex flex-col gap-2">
         <h1 className="page-title">Instances</h1>
         <p className="text-[15px] text-ink-2">
@@ -184,7 +184,22 @@ export const InstancesScrapePage = () => {
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="overflow-x-auto border border-line rounded-[14px]">
+          {/* Phones: one card per instance (URL, then status, scraper and date). */}
+          <ul className="flex flex-col divide-y divide-line-soft rounded-[14px] border border-line sm:hidden">
+            {paginatedInstances.map((instance) => (
+              <li key={instance.id}>
+                <button type="button" onClick={() => setExpandedId(instance.id)} className="flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition active:bg-paper-warm">
+                  <span className="truncate font-mono text-[12.5px] text-ink">{instance.url}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <StatusPill status={instance.status} />
+                    <span className="truncate">{instance.scraper?.name ?? "Sans scraper"}</span>
+                    <span className="ml-auto font-mono">{formatDate(instance.created_at)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto border border-line rounded-[14px] max-[639px]:hidden">
             <table className="w-full min-w-[640px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-xs font-medium text-muted">

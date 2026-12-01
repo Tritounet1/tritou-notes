@@ -182,7 +182,7 @@
     @apply bg-paper rounded-[18px] shadow-[0_0_0_1px_var(--color-line-strong),0_12px_32px_-18px_rgba(28,27,25,0.25)];
   }
   .page-title {
-    @apply font-display text-[44px] leading-none font-bold tracking-[-0.03em] text-ink;
+    @apply font-display text-[32px] sm:text-[44px] leading-none font-bold tracking-[-0.03em] text-ink;
   }
   .section-title {
     @apply font-display text-[22px] font-bold tracking-[-0.02em] text-ink;
