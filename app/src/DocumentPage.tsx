@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { usePageTitle } from "./hooks/usePageTitle";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { HistoryDialog } from "./components/HistoryDialog";
@@ -52,6 +53,7 @@ export const DocumentPage = () => {
     handleTogglePublic, handleExternalChange, reloadSavedVersion, keepMyVersion,
     setCollabActive, setSavedVersion,
   } = useDocumentPersistence(id);
+  usePageTitle(document ? `${document.icon ? `${document.icon} ` : ""}${title || "Sans titre"}` : undefined);
   // Real-time editing of text pages, for those who can edit them.
   const collabId = document?.type === "TEXT" && isAuthenticated && hasPermission("modifyDocument") && !conflict ? document.id : null;
   const collab = useCollab(collabId, loadedVersion, {

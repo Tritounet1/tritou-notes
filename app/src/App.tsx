@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { RouteTitle } from "./hooks/usePageTitle";
 import { AuthProvider } from "./components/AuthProvider";
 import { Navigation } from "./components/Navigation";
 import { MobileTabBar } from "./components/MobileTabBar";
@@ -138,8 +139,8 @@ const Shell = ({ children }: { children: ReactNode }) => {
         id="app-sidebar"
         // Choosing a link closes the drawer.
         onClick={(e) => (e.target as HTMLElement).closest("a") && setNavOpen(false)}
-        className={`flex-[1_1_248px] max-w-full min-[840px]:sticky min-[840px]:top-0 min-[840px]:max-h-screen min-[840px]:overflow-y-auto ${
-          navOpen ? "max-[839px]:fixed max-[839px]:inset-y-0 max-[839px]:left-0 max-[839px]:z-50 max-[839px]:w-[min(300px,85vw)] max-[839px]:overflow-y-auto max-[839px]:bg-frame max-[839px]:shadow-xl" : "max-[839px]:hidden"
+        className={`flex-[1_1_248px] max-w-full min-[840px]:sticky min-[840px]:top-0 min-[840px]:h-screen ${
+          navOpen ? "max-[839px]:fixed max-[839px]:inset-y-0 max-[839px]:left-0 max-[839px]:z-50 max-[839px]:w-[min(300px,85vw)] max-[839px]:bg-frame max-[839px]:shadow-xl" : "max-[839px]:hidden"
         }`}
       >
         <Navigation onSearch={() => { setNavOpen(false); setPaletteOpen(true); }} />
@@ -165,6 +166,7 @@ export const App = () => {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <RouteTitle />
         <Shell>
         <Suspense fallback={<p className="py-24 text-center text-muted">Chargement…</p>}>
         <Routes>

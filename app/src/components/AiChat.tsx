@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
@@ -275,6 +276,9 @@ export const AiChat = ({ documentId, variant, onClose, onDocumentsChanged }: AiC
   const scope = documentId === null ? "none" : String(documentId);
   const urlConversation = isPage ? Number(searchParams.get("c")) || null : null;
   const restoredRef = useRef(false);
+  // The Assistant page's tab: the open conversation.
+  const conversationTitle = activeId === null ? "Nouvelle conversation" : conversations.find((c) => c.id === activeId)?.title;
+  usePageTitle(isPage ? conversationTitle || "Conversation" : undefined, "Assistant IA");
 
   useEffect(() => {
     // Another page: nothing is remembered for it until its own conversation is restored.

@@ -4,7 +4,7 @@ import { NotificationBell } from "./NotificationBell";
 import { downloadFrom } from "../utils/download";
 import { ImportDialog } from "./ImportDialog";
 import { FavoritesSection } from "./FavoritesSection";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from "../utils/theme";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
@@ -63,9 +63,112 @@ const ThemeButton = () => {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-const SectionLabel = ({ children }: { children: ReactNode }) => (
-  <div className="eyebrow px-2.5 pb-1">{children}</div>
-);
+const GROUPS_KEY = "tritou:nav-groups";
+const readGroups = (): Record<string, boolean> => {
+  try {
+    return JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+};
+
+/** A collapsible group of links (closed by default, open while one of its pages is shown). */
+const NavGroup = ({ label, icon, active, children }: { label: string; icon: string; active: boolean; children: ReactNode }) => {
+  const [open, setOpen] = useState(() => readGroups()[label] ?? false);
+  const shown = open || active;
+  const toggle = () => {
+    const next = !shown;
+    setOpen(next);
+    try {
+      localStorage.setItem(GROUPS_KEY, JSON.stringify({ ...readGroups(), [label]: next }));
+    } catch {
+      // Remembered for this visit only.
+    }
+  };
+  return (
+    <>
+      <button type="button" onClick={toggle} aria-expanded={shown} className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-sm text-ink-2 transition hover:bg-black/[0.04]">
+        <Icon d={icon} />
+        <span className="flex-1 truncate text-left">{label}</span>
+        <Icon d="m9 6 6 6-6 6" className={`h-3.5 w-3.5 text-muted transition ${shown ? "rotate-90" : ""}`} />
+      </button>
+      {shown && <div className="ml-[19px] flex flex-col gap-0.5 border-l border-line-soft pl-1.5">{children}</div>}
+    </>
+  );
+};
+
+interface MenuLink {
+  to: string;
+  icon: string;
+  label: string;
+  active: boolean;
+}
+
+/** The account card; its menu holds the admin pages, settings, import/export, theme and logout. */
+const UserMenu = ({ name, role, links, actions, onLogout }: { name: string; role: string; links: MenuLink[]; actions: { icon: string; label: string; run: () => void }[]; onLogout: () => void }) => {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => !root.current?.contains(event.target as Node) && setOpen(false);
+    const escape = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const highlighted = links.some((link) => link.active);
+  const row = "flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-left text-sm transition";
+  return (
+    <div ref={root} className="relative">
+      {open && (
+        <div role="menu" aria-label="Compte et espace" className="absolute inset-x-0 bottom-full z-30 mb-2 flex flex-col gap-0.5 rounded-[14px] bg-paper p-1.5 shadow-[0_18px_50px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]">
+          {links.map((link) => (
+            <Link key={link.to} role="menuitem" to={link.to} onClick={() => setOpen(false)} className={`${row} ${link.active ? "bg-paper-soft font-semibold text-ink" : "text-ink-2 hover:bg-paper-soft hover:text-ink"}`}>
+              <Icon d={link.icon} className="h-4 w-4" />
+              {link.label}
+            </Link>
+          ))}
+          <div aria-hidden="true" className="mx-2 my-1 h-px bg-line-soft" />
+          {actions.map((action) => (
+            <button key={action.label} type="button" role="menuitem" onClick={() => { setOpen(false); action.run(); }} className={`${row} text-ink-2 hover:bg-paper-soft hover:text-ink`}>
+              <Icon d={action.icon} className="h-4 w-4" />
+              {action.label}
+            </button>
+          ))}
+          <div aria-hidden="true" className="mx-2 my-1 h-px bg-line-soft" />
+          <div className="flex items-center gap-1 px-1">
+            <span className="flex-1 px-1.5 text-xs text-muted">Thème</span>
+            <ThemeButton />
+            <button type="button" role="menuitem" onClick={onLogout} className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[9px] px-2 text-[13px] text-ink-2 transition hover:bg-danger-tint hover:text-danger-ink">
+              <Icon d={icons.logout} className="h-4 w-4" />
+              Déconnexion
+            </button>
+          </div>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border bg-paper-soft p-2 text-left transition hover:border-muted ${highlighted || open ? "border-muted" : "border-line-strong"}`}
+      >
+        <span className="w-8 h-8 rounded-full bg-neon text-ink flex items-center justify-center font-bold text-xs uppercase shrink-0">{name.slice(0, 2)}</span>
+        <span className="flex flex-col leading-tight flex-1 min-w-0">
+          <span className="font-semibold text-ink text-[13px] truncate">{name}</span>
+          <span className="font-mono text-[10px] text-muted tracking-[0.06em]">{role}</span>
+        </span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg text-muted" aria-hidden="true">
+          <Icon d="M5 12h.01M12 12h.01M19 12h.01" className="h-4 w-4" />
+        </span>
+        <span className="sr-only">Menu du compte : utilisateurs, corbeille, paramètres, import, export, thème, déconnexion</span>
+      </button>
+    </div>
+  );
+};
 
 export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   const { isAuthenticated, logout, user, isAdmin, hasPermission } = useAuth();
@@ -88,7 +191,7 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   };
 
   const itemClass = (active: boolean) =>
-    `flex items-center gap-2.5 px-2.5 min-h-9 rounded-[9px] text-sm transition ${
+    `flex items-center gap-2.5 px-2.5 min-h-8 rounded-[9px] text-sm transition ${
       active
         ? "bg-paper text-ink font-semibold shadow-[0_1px_2px_rgba(28,27,25,0.06),0_0_0_1px_var(--color-line-strong)]"
         : "text-ink-2 hover:bg-black/[0.04]"
@@ -114,11 +217,12 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
   };
 
   const showScraping = hasPermission("accessScrapersPage") || hasPermission("accessInstancesScrapersPage");
+  const scrapingActive = ["/scrapers", "/scraper/", "/instances", "/scraping-scheduler"].some((path) => location.pathname.startsWith(path));
 
   return (
-    <nav aria-label="Navigation principale" className="flex flex-col gap-[18px] px-2.5 py-3.5 text-ink-2">
+    <nav aria-label="Navigation principale" className="flex h-full min-h-0 flex-col gap-3 px-2.5 py-3.5 text-ink-2">
       <div className="flex items-center gap-1">
-              <Link to="/dashboard" className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 rounded-[10px] min-h-11 hover:bg-black/[0.04]">
+        <Link to="/dashboard" className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 rounded-[10px] min-h-11 hover:bg-black/[0.04]">
           <span className="w-[30px] h-[30px] rounded-[9px] bg-ink text-neon flex items-center justify-center font-display font-extrabold text-lg -rotate-6">
             t
           </span>
@@ -146,74 +250,55 @@ export const Navigation = ({ onSearch }: { onSearch: () => void }) => {
         {navItem("/today", icons.today, "Aujourd’hui")}
         {navItem("/graph", icons.graph, "Graphe des pages")}
         {hasPermission("useAiChatBot") && navItem("/assistant", icons.sparkle, "Assistant IA")}
+        {showScraping && (
+          <NavGroup label="Scraping" icon={icons.code} active={scrapingActive}>
+            {hasPermission("accessScrapersPage") && navItem("/scrapers", icons.code, "Scrapers")}
+            {hasPermission("accessInstancesScrapersPage") && navItem("/instances", icons.database, "Instances")}
+            {hasPermission("accessScrapersPage") && navItem("/scraping-schedulers", icons.clock, "Planificateurs")}
+          </NavGroup>
+        )}
       </div>
 
-      <FavoritesSection />
-
-      <PageTree />
-
-      {showScraping && (
-        <div className="flex flex-col gap-0.5">
-          <SectionLabel>Scraping</SectionLabel>
-          {hasPermission("accessScrapersPage") && navItem("/scrapers", icons.code, "Scrapers")}
-          {hasPermission("accessInstancesScrapersPage") && navItem("/instances", icons.database, "Instances")}
-          {hasPermission("accessScrapersPage") && navItem("/scraping-schedulers", icons.clock, "Planificateurs")}
-        </div>
-      )}
-
-      <div className="flex flex-col gap-0.5">
-        <SectionLabel>{isAdmin ? "Admin" : "Compte"}</SectionLabel>
-        {isAdmin && navItem("/users", icons.users, "Utilisateurs")}
-        {hasPermission("deleteDocument") && navItem("/trash", icons.trash, "Corbeille")}
-        {navItem("/settings", icons.settings, "Paramètres")}
+      {/* Only the pages scroll; the rest of the sidebar stays in place. */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain border-t border-line-soft px-1 pt-3 [scrollbar-width:thin]">
+        <FavoritesSection />
+        <PageTree />
       </div>
 
       {hasPermission("createDocument") && importing && <ImportDialog onClose={() => setImporting(false)} />}
-      <div className="-mb-3 flex items-center justify-center gap-1 text-xs font-medium text-muted">
+      <div className="flex flex-col gap-2">
         {hasPermission("createDocument") && (
-          <button type="button" onClick={() => setImporting(true)} title="Markdown, CSV, Notion ou un export Tritou Notes" className="flex items-center gap-1.5 min-h-8 rounded-[10px] px-2 hover:text-ink transition cursor-pointer">
-            <Icon d="M12 20V9M7 14l5-5 5 5M5 4h14" className="w-3.5 h-3.5" />
-            Importer
+          <button
+            type="button"
+            onClick={createPage}
+            className="flex items-center justify-center gap-2 min-h-9 rounded-[10px] border-[1.5px] border-dashed border-stone-line text-sm font-medium text-ink-2 hover:border-muted hover:text-ink transition cursor-pointer"
+          >
+            <Icon d={icons.plus} className="w-4 h-4" />
+            Nouvelle page
           </button>
         )}
-        <button
-          type="button"
-          disabled={exporting}
-          onClick={async () => {
-            setExporting(true);
-            await downloadFrom("/api/documents/export", "tritou-notes.zip").catch((failure) => window.alert(failure instanceof Error ? failure.message : "L’export a échoué."));
-            setExporting(false);
-          }}
-          title="Toutes les pages, dossiers, images et fichiers en .zip (lisible partout, réimportable sans perte)"
-          className="flex items-center gap-1.5 min-h-8 rounded-[10px] px-2 hover:text-ink transition cursor-pointer disabled:cursor-wait disabled:opacity-60"
-        >
-          <Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" className="w-3.5 h-3.5" />
-          {exporting ? "Export…" : "Exporter tout"}
-        </button>
-      </div>
-      {hasPermission("createDocument") && (
-        <button
-          type="button"
-          onClick={createPage}
-          className="flex items-center justify-center gap-2 min-h-10 rounded-[10px] border-[1.5px] border-dashed border-stone-line text-sm font-medium text-ink-2 hover:border-muted hover:text-ink transition cursor-pointer"
-        >
-          <Icon d={icons.plus} className="w-4 h-4" />
-          Nouvelle page
-        </button>
-      )}
-
-      <div className="flex items-center gap-2.5 p-2 rounded-xl bg-paper-soft border border-line-strong">
-        <span className="w-8 h-8 rounded-full bg-neon text-ink flex items-center justify-center font-bold text-xs uppercase shrink-0">
-          {user?.username?.slice(0, 2)}
-        </span>
-        <span className="flex flex-col leading-tight flex-1 min-w-0">
-          <span className="font-semibold text-ink text-[13px] truncate">{user?.username}</span>
-          <span className="font-mono text-[10px] text-muted tracking-[0.06em]">{isAdmin ? "ADMIN" : "MEMBRE"}</span>
-        </span>
-        <ThemeButton />
-        <button type="button" onClick={logout} aria-label="Déconnexion" title="Déconnexion" className="icon-btn w-8 h-8">
-          <Icon d={icons.logout} className="w-4 h-4" />
-        </button>
+        <UserMenu
+          name={user?.username ?? ""}
+          role={isAdmin ? "ADMIN" : "MEMBRE"}
+          onLogout={logout}
+          links={[
+            ...(isAdmin ? [{ to: "/users", icon: icons.users, label: "Utilisateurs", active: isActive("/users") }] : []),
+            ...(hasPermission("deleteDocument") ? [{ to: "/trash", icon: icons.trash, label: "Corbeille", active: isActive("/trash") }] : []),
+            { to: "/settings", icon: icons.settings, label: "Paramètres", active: isActive("/settings") },
+          ]}
+          actions={[
+            ...(hasPermission("createDocument") ? [{ icon: "M12 20V9M7 14l5-5 5 5M5 4h14", label: "Importer…", run: () => setImporting(true) }] : []),
+            {
+              icon: "M12 4v11M7 10l5 5 5-5M5 20h14",
+              label: exporting ? "Export en cours…" : "Exporter tout (.zip)",
+              run: async () => {
+                setExporting(true);
+                await downloadFrom("/api/documents/export", "tritou-notes.zip").catch((failure) => window.alert(failure instanceof Error ? failure.message : "L’export a échoué."));
+                setExporting(false);
+              },
+            },
+          ]}
+        />
       </div>
     </nav>
   );

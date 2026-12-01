@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePageTitle } from "./hooks/usePageTitle";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { useAuth } from "./hooks/useAuth";
@@ -76,6 +77,7 @@ export const UserPage = () => {
   const navigate = useNavigate();
 
   const [user, setUser] = useState<User | null>(null);
+  usePageTitle(user ? user.username : undefined, "Utilisateurs");
   const [permissions, setPermissions] = useState<UserPermissions | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

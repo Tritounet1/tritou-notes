@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { usePageTitle } from "./hooks/usePageTitle";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { SchedulerAlerts } from "./components/SchedulerAlerts";
@@ -85,6 +86,7 @@ export const ScrapingSchedulerPage = () => {
   const navigate = useNavigate();
   const [confirm, confirmDialog] = useConfirm();
   const [scheduler, setScheduler] = useState<ScrapingScheduler | null>(null);
+  usePageTitle(scheduler ? scheduler.title || "Planificateur" : undefined, "Planificateurs");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

@@ -1,4 +1,5 @@
 import { javascript } from "@codemirror/lang-javascript";
+import { usePageTitle } from "./hooks/usePageTitle";
 import { ScraperPagination } from "./components/ScraperPagination";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
 import CodeMirror from "@uiw/react-codemirror";
@@ -73,6 +74,7 @@ export const ScraperPage = () => {
   const { isAdmin, hasPermission } = useAuth();
   const [confirm, confirmDialog] = useConfirm();
   const [scraper, setScraper] = useState<Scraper | null>(null);
+  usePageTitle(scraper ? scraper.name || "Scraper" : undefined, "Scrapers");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
