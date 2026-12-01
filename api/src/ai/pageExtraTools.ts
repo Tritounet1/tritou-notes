@@ -5,6 +5,7 @@ import { agenda } from "../services/todoService";
 import { semanticSearch } from "../services/semanticService";
 import { COVER_PRESETS, reviseDocument } from "../utils/documentRevision";
 import { todayIn } from "../utils/todos";
+import { splitTitleEmoji } from "../utils/titleEmoji";
 import { count, label, positiveInt, requirePermission, string, ToolError, type Tool } from "./toolKit";
 
 // Agenda of tasks, page appearance, version history and notifications.
@@ -133,25 +134,30 @@ export const pageExtraTools: Record<string, Tool> = {
     definition: {
       name: "set_page_appearance",
       description:
-        `Change l’icône (un emoji) et/ou la couverture d’une page. Couverture : un motif (${COVER_PRESETS.join(", ")}) ou une image https ; null retire l’icône ou la couverture.`,
+        `Change l’icône (un emoji) et/ou la couverture d’une page. Couverture : un motif (${COVER_PRESETS.join(", ")}) ou une image https ; null retire l’icône ou la couverture. ` +
+        "`from_title: true` : l’emoji au début du titre (« 🎸 Guitare ») devient l’icône et est retiré du titre (pages importées).",
       parameters: {
         type: "object",
         properties: {
           id: { type: "integer" },
           icon: { type: ["string", "null"], description: "Un emoji, ou null" },
           cover: { type: ["string", "null"], description: "Motif, URL https, ou null" },
+          from_title: { type: "boolean", description: "Prendre l’emoji du début du titre comme icône" },
         },
         required: ["id"],
       },
     },
-    run: async ({ id, icon, cover }, ctx) => {
+    run: async ({ id, icon, cover, from_title }, ctx) => {
       requirePermission(ctx, "modifyDocument");
       const page = await findPage(id);
-      if (icon === undefined && cover === undefined) throw new ToolError("Indique `icon` et/ou `cover`.");
-      const updated = await reviseDocument(page.id, ctx.userId, { ...(icon !== undefined && { icon }), ...(cover !== undefined && { cover }) }).catch(asToolError);
+      const split = from_title === true ? splitTitleEmoji(page.title) : null;
+      if (from_title === true && !split) throw new ToolError(`Le titre « ${page.title} » ne commence pas par un emoji.`);
+      if (icon === undefined && cover === undefined && !split) throw new ToolError("Indique `icon`, `cover` ou `from_title`.");
+      const changes = { ...(split && { icon: split.emoji, title: split.rest }), ...(icon !== undefined && { icon }), ...(cover !== undefined && { cover }) };
+      const updated = await reviseDocument(page.id, ctx.userId, changes).catch(asToolError);
       ctx.changed.add(page.id);
       ctx.treeChanged = true;
-      return { output: { ok: true, icon: updated.icon, cover: updated.cover }, summary: `Apparence de ${label(page.title)} modifiée` };
+      return { output: { ok: true, title: updated.title, icon: updated.icon, cover: updated.cover }, summary: `Apparence de ${label(updated.title)} modifiée` };
     },
   },
 

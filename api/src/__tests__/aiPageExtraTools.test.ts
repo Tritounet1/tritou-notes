@@ -71,6 +71,15 @@ describe("page extra tools", () => {
     expect(await run("set_page_appearance", { id: 3, icon: "🚀" }, ctx({ isAdmin: false, permissions: { modifyDocument: false } as never }))).toMatchObject({ ok: false });
   });
 
+  it("turns the emoji at the start of a title into the page's icon", async () => {
+    db.document.findFirst.mockResolvedValue({ ...page, title: "🎸 Guitare (musique)" });
+    db.document.update.mockImplementation(async ({ data }: { data: object }) => ({ ...page, ...data }));
+    expect(await run("set_page_appearance", { id: 3, from_title: true })).toMatchObject({ ok: true, output: { title: "Guitare (musique)", icon: "🎸" } });
+    expect(db.document.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ title: "Guitare (musique)", icon: "🎸" }) }));
+    db.document.findFirst.mockResolvedValue({ ...page, title: "Guitare" });
+    expect(await run("set_page_appearance", { id: 3, from_title: true })).toMatchObject({ ok: false, summary: expect.stringContaining("ne commence pas par un emoji") });
+  });
+
   it("lists versions and restores one of the page", async () => {
     db.documentHistory.findMany.mockResolvedValue([{ id: 11, created_at: new Date("2026-11-28T10:00:00Z"), title: "Notes", text: "Ancien texte", name: null, author: { username: "admin" } }]);
     expect((await run("list_versions", { id: 3 })).output).toEqual([{ id: 11, name: null, created_at: new Date("2026-11-28T10:00:00Z"), author: "admin", title: "Notes", preview: "Ancien texte", length: 12 }]);

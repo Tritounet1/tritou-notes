@@ -124,6 +124,13 @@ describe("read_page", () => {
 });
 
 describe("create_page", () => {
+  it("sets the icon of a new page, refusing anything but an emoji", async () => {
+    db.document.create.mockResolvedValue({ id: 9, title: "Guitare", parentId: null });
+    expect(await run("create_page", { title: "Guitare", icon: "🎸" })).toMatchObject({ ok: true });
+    expect(db.document.create.mock.calls[0][0].data.icon).toBe("🎸");
+    expect(await run("create_page", { title: "Guitare", icon: "<script>" })).toMatchObject({ ok: false, summary: expect.stringContaining("Icône invalide") });
+  });
+
   beforeEach(() => {
     db.document.create.mockImplementation(async ({ data }: { data: { title: string } }) => ({ id: 9, title: data.title, parentId: null }));
   });

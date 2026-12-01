@@ -1,6 +1,6 @@
 import { nextPosition, orderPages } from "../services/documentService";
 import { prisma } from "../config/prismaClient";
-import { reviseDocument } from "../utils/documentRevision";
+import { parseIcon, reviseDocument } from "../utils/documentRevision";
 import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { resolveFolder } from "../utils/folderTree";
 import type { ToolDefinition } from "./openrouter";
@@ -167,11 +167,12 @@ const pageTools: Record<string, Tool> = {
           parentId: { type: "integer", description: "Page parente (optionnel)" },
           folderId: { type: "integer", description: "Dossier, pour une page sans parent (optionnel, voir list_folders)" },
           template: { type: "string", enum: PAGE_TEMPLATES.map((t) => t.id) },
+          icon: { type: "string", description: "Icône de la page : un emoji (à mettre ici plutôt qu’au début du titre)" },
         },
         required: ["title"],
       },
     },
-    run: async ({ title, type, text, parentId, folderId, template: templateId }, ctx) => {
+    run: async ({ title, type, text, parentId, folderId, template: templateId, icon }, ctx) => {
       requirePermission(ctx, "createDocument");
       const name = string(title, "title");
       const template = templateId === undefined ? undefined : findTemplate(templateId);
@@ -192,6 +193,7 @@ const pageTools: Record<string, Tool> = {
           position: await nextPosition(parent, folder),
           text: template ? template.content(longDate()) : pageType === "DATABASE" ? JSON.stringify(emptyDatabase()) : pageType === "TEXT" && typeof text === "string" ? text : "",
           ...(template && { icon: template.icon }),
+          ...(icon !== undefined && icon !== null && icon !== "" && { icon: (() => { try { return parseIcon(icon); } catch (error) { throw new ToolError(error instanceof Error ? error.message : "Icône invalide."); } })() }),
           author: { connect: { id: ctx.userId } },
           lastEditor: { connect: { id: ctx.userId } },
           ...(parent !== null && { parent: { connect: { id: parent } } }),

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePageTitle } from "./hooks/usePageTitle";
+import { splitTitleEmoji } from "./utils/titleEmoji";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "./api";
 import { HistoryDialog } from "./components/HistoryDialog";
@@ -253,6 +254,22 @@ export const DocumentPage = () => {
             fallback={<svg aria-hidden="true" className="h-[34px] w-[34px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">{docTypeIcons[document.type]}</svg>}
           />
 
+          {/* Imported pages often carry their emoji in the title: one click makes it the icon. */}
+          {canModify && !document.icon && (() => {
+            const split = splitTitleEmoji(title);
+            return split ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void saveAppearance({ icon: split.emoji });
+                  handleTitleChange(split.rest);
+                }}
+                className="-mb-2 self-start cursor-pointer rounded-lg px-2 py-1 text-xs text-muted transition hover:bg-chip hover:text-ink"
+              >
+                Utiliser {split.emoji} comme icône de la page
+              </button>
+            ) : null;
+          })()}
           {canModify ? (
             <input
               type="text"

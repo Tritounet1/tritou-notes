@@ -22,7 +22,7 @@ export interface DocumentChanges {
 export const COVER_PRESETS = ["dots", "stripes", "grid", "ink", "ink-neon", "sunset", "ocean", "forest", "dusk", "sand"];
 
 /** A page icon: one emoji (a few code points), or null. */
-const parseIcon = (value: unknown) => {
+export const parseIcon = (value: unknown) => {
   if (value === null || value === "") return null;
   if (typeof value !== "string" || [...value].length > 8 || /[<>\s\w]/.test(value)) throw httpError("Icône invalide (un emoji).");
   return value;
