@@ -342,7 +342,7 @@ const pageTools: Record<string, Tool> = {
             type: "array",
             items: {
               type: "object",
-              properties: { title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" } },
+              properties: { title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" }, status: { type: ["string", "null"], enum: ["todo", "doing", null], description: "Colonne du tableau d’une tâche non terminée : doing = en cours" } },
               required: ["title"],
             },
           },
@@ -350,7 +350,7 @@ const pageTools: Record<string, Tool> = {
             type: "array",
             items: {
               type: "object",
-              properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" } },
+              properties: { id: { type: "string" }, title: { type: "string" }, description: { type: "string" }, completed: { type: "boolean" }, due: { type: ["string", "null"], description: "Échéance AAAA-MM-JJ ou AAAA-MM-JJTHH:MM (null pour l’enlever)" }, priority: { type: ["string", "null"], enum: ["high", "medium", "low", null] }, parentId: { type: ["string", "null"], description: "Id de la tâche parente (sous-tâche)" }, remind: { type: "boolean", description: "Rappel par e-mail et notification à l’échéance (9 h sans heure)" }, status: { type: ["string", "null"], enum: ["todo", "doing", null], description: "Colonne du tableau d’une tâche non terminée : doing = en cours" } },
               required: ["id"],
             },
           },

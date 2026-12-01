@@ -15,6 +15,8 @@ export interface TodoItem {
   parentId?: string;
   /** Email + notification when due. */
   remind?: boolean;
+  /** Board column of an open task ("doing": in progress); done tasks are `completed`. */
+  status?: "doing";
 }
 
 export const PRIORITIES: { value: TodoPriority; label: string; className: string }[] = [

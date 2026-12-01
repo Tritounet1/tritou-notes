@@ -19,6 +19,8 @@ export interface TodoItem {
   parentId?: string;
   /** Email + notification when due (at its time, or 9:00 on the day). */
   remind?: boolean;
+  /** Board column of an open task ("doing": in progress); done tasks are `completed`. */
+  status?: "doing";
 }
 
 export const todosOf = (text: string): TodoItem[] => {
@@ -33,8 +35,8 @@ export const todosOf = (text: string): TodoItem[] => {
 const DUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
 /** Validated optional fields of a task (undefined: unchanged, null: removed). */
-export const todoExtras = (input: { due?: unknown; priority?: unknown; parentId?: unknown; remind?: unknown }) => {
-  const extras: { due?: string | null; priority?: TodoPriority | null; parentId?: string | null; remind?: boolean } = {};
+export const todoExtras = (input: { due?: unknown; priority?: unknown; parentId?: unknown; remind?: unknown; status?: unknown }) => {
+  const extras: { due?: string | null; priority?: TodoPriority | null; parentId?: string | null; remind?: boolean; status?: "doing" | null } = {};
   if (input.due !== undefined) {
     if (input.due === null || input.due === "") extras.due = null;
     else if (typeof input.due !== "string" || !DUE.test(input.due) || Number.isNaN(Date.parse(input.due.slice(0, 10)))) throw httpError("Échéance invalide (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM).");
@@ -47,6 +49,11 @@ export const todoExtras = (input: { due?: unknown; priority?: unknown; parentId?
   }
   if (input.parentId !== undefined) extras.parentId = input.parentId === null || input.parentId === "" ? null : String(input.parentId);
   if (input.remind !== undefined) extras.remind = Boolean(input.remind);
+  if (input.status !== undefined) {
+    if (input.status === null || input.status === "" || input.status === "todo") extras.status = null;
+    else if (input.status !== "doing") throw httpError("Statut invalide (todo ou doing).");
+    else extras.status = "doing";
+  }
   return extras;
 };
 

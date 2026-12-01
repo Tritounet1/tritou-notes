@@ -40,7 +40,14 @@ export interface DbFilter {
 export interface DatabaseData {
   columns: DbColumn[];
   rows: DbRow[];
-  view: { sort: { column: string; direction: "asc" | "desc" } | null; filters: DbFilter[] };
+  view: {
+    sort: { column: string; direction: "asc" | "desc" } | null;
+    filters: DbFilter[];
+    /** How the rows are shown: a table (default), a board grouped by a select column, or a calendar on a date column. */
+    layout?: "table" | "board" | "calendar";
+    groupBy?: string;
+    dateColumn?: string;
+  };
   /** Fed by a scheduler: its scraped items are rows, updated at each run. */
   source?: { schedulerId: number; lastSync?: string; error?: string | null };
 }
@@ -53,7 +60,13 @@ export const parseDatabase = (text: string): DatabaseData => {
     return {
       columns: Array.isArray(data.columns) ? data.columns : [],
       rows: Array.isArray(data.rows) ? data.rows : [],
-      view: { sort: data.view?.sort ?? null, filters: Array.isArray(data.view?.filters) ? data.view.filters : [] },
+      view: {
+        sort: data.view?.sort ?? null,
+        filters: Array.isArray(data.view?.filters) ? data.view.filters : [],
+        ...(["board", "calendar"].includes(data.view?.layout) && { layout: data.view.layout }),
+        ...(typeof data.view?.groupBy === "string" && { groupBy: data.view.groupBy }),
+        ...(typeof data.view?.dateColumn === "string" && { dateColumn: data.view.dateColumn }),
+      },
       ...(data.source && typeof data.source.schedulerId === "number" && { source: data.source }),
     };
   } catch {

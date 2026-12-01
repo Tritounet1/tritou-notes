@@ -18,6 +18,12 @@ beforeEach(() => {
 });
 
 describe("to-do fields", () => {
+  it("accepts the board status of a task (doing, or back to todo)", () => {
+    expect(todoExtras({ status: "doing" })).toEqual({ status: "doing" });
+    expect(withExtras({ id: "a", title: "T", description: "", completed: false, createdAt: "", status: "doing" }, todoExtras({ status: "todo" }))).not.toHaveProperty("status");
+    expect(() => todoExtras({ status: "blocked" })).toThrow(/Statut invalide/);
+  });
+
   it("validates due dates, priorities, parents and reminders", () => {
     expect(todoExtras({ due: "2026-12-01", priority: "high", parentId: "a1", remind: true })).toEqual({ due: "2026-12-01", priority: "high", parentId: "a1", remind: true });
     expect(todoExtras({ due: "2026-12-01T18:30" }).due).toBe("2026-12-01T18:30");

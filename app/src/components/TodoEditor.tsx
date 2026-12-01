@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pastedLines } from "../utils/todoText";
-import type { TodoItem } from "../utils/todos";
+import { DUE_TONES, dueState, formatDue, isoDay, PRIORITIES, type TodoItem } from "../utils/todos";
+import { moveDue } from "../utils/calendar";
+import { BoardView } from "./views/BoardView";
+import { CalendarView } from "./views/CalendarView";
 import { insertAfter as insertAfterIn, moveTodo, newTodo, outdentTodo, parseTodos, removeTodo, todoTree, toggleTodo } from "../utils/todoTree";
 import { AutoText, Check, TaskMeta, TaskOptions } from "./todo/TodoParts";
 
@@ -14,11 +17,33 @@ interface TodoEditorProps {
   data: string;
   onChange: (data: string) => void;
   readOnly?: boolean;
+  /** Remembers the chosen view (list, board, calendar) on this device. */
+  viewKey?: string;
 }
+
+type TodoView = "list" | "board" | "calendar";
+const VIEWS: [TodoView, string][] = [["list", "Liste"], ["board", "Kanban"], ["calendar", "Calendrier"]];
+const readView = (key?: string): TodoView => {
+  try {
+    const saved = key ? localStorage.getItem(key) : null;
+    return saved === "board" || saved === "calendar" ? saved : "list";
+  } catch {
+    return "list";
+  }
+};
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export const TodoEditor = ({ data, onChange, readOnly = false }: TodoEditorProps) => {
+export const TodoEditor = ({ data, onChange, readOnly = false, viewKey }: TodoEditorProps) => {
+  const [view, setView] = useState<TodoView>(() => readView(viewKey));
+  const chooseView = (next: TodoView) => {
+    setView(next);
+    try {
+      if (viewKey) localStorage.setItem(viewKey, next);
+    } catch {
+      // Not remembered.
+    }
+  };
   const [todos, setTodos] = useState<TodoItem[]>(() => parseTodos(data));
   const [draft, setDraft] = useState("");
   const [showDone, setShowDone] = useState(true);
@@ -372,16 +397,104 @@ export const TodoEditor = ({ data, onChange, readOnly = false }: TodoEditorProps
   const total = todos.length;
   const completedCount = todos.filter((todo) => todo.completed).length;
 
+  /** Board: moving a task sets its column (done = completed, with its sub-tasks). */
+  const moveToColumn = (id: string, column: string) => {
+    const todo = todos.find((item) => item.id === id);
+    if (!todo) return;
+    if ((column === "done") !== todo.completed) toggle(id);
+    update(id, { status: column === "doing" ? "doing" : undefined });
+  };
+  const today = isoDay(new Date());
+  const cardContent = (todo: TodoItem) => {
+    const kids = childrenOf(todo.id);
+    const priority = PRIORITIES.find((entry) => entry.value === todo.priority);
+    return (
+      <span className="flex flex-col gap-1.5 pr-12">
+        <span className={`break-words ${todo.completed ? "text-muted line-through" : "text-ink"}`}>{todo.title || "Sans titre"}</span>
+        {(todo.due || priority || kids.length > 0) && (
+          <span className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+            {todo.due && <span className={`rounded-md px-1.5 py-px font-medium ${DUE_TONES[dueState(todo.due, today)]}`}>{formatDue(todo.due, today)}</span>}
+            {priority && <span className={`font-medium ${priority.className}`}>{priority.label}</span>}
+            {kids.length > 0 && <span className="font-mono">{kids.filter((kid) => kid.completed).length}/{kids.length}</span>}
+          </span>
+        )}
+      </span>
+    );
+  };
+
+  const viewSwitch = (
+    <div role="group" aria-label="Affichage" className="segmented ml-auto text-xs">
+      {VIEWS.map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={view === value} onClick={() => chooseView(value)}>{label}</button>
+      ))}
+    </div>
+  );
+
+  if (view !== "list")
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          {total > 0 && <span className="font-mono text-[13px] text-muted">{completedCount} / {total} terminée{completedCount > 1 ? "s" : ""}</span>}
+          {viewSwitch}
+        </div>
+        {view === "board" ? (
+          <BoardView
+            readOnly={readOnly}
+            columns={[
+              { id: "todo", label: "À faire", tone: "bg-chip text-ink-2" },
+              { id: "doing", label: "En cours", tone: "bg-indigo-tint text-indigo-ink" },
+              { id: "done", label: "Fait", tone: "bg-neon-tint text-neon-ink" },
+            ]}
+            cards={roots.map((todo) => ({ id: todo.id, column: todo.completed ? "done" : todo.status === "doing" ? "doing" : "todo", content: cardContent(todo) }))}
+            onMove={moveToColumn}
+            footer={(column) =>
+              !readOnly && column.id !== "done" ? (
+                <input
+                  placeholder="+ Ajouter une tâche"
+                  aria-label={`Ajouter une tâche dans « ${column.label} »`}
+                  className="input min-h-9 bg-paper text-sm"
+                  onKeyDown={(event) => {
+                    const value = event.currentTarget.value.trim();
+                    if (event.key !== "Enter" || !value) return;
+                    insertAfter(active.at(-1)?.id ?? null, [{ ...newTodo(value), ...(column.id === "doing" && { status: "doing" as const }) }]);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              ) : null
+            }
+          />
+        ) : (
+          <CalendarView
+            readOnly={readOnly}
+            undatedLabel="Tâches sans échéance"
+            items={todos
+              .filter((todo) => todo.due || !todo.completed)
+              .map((todo) => ({
+                id: todo.id,
+                label: todo.title,
+                day: todo.due ? todo.due.slice(0, 10) : null,
+                tone: todo.completed ? "bg-chip text-muted line-through" : todo.due && dueState(todo.due, today) === "overdue" ? "bg-danger-tint text-danger-ink" : "bg-indigo-tint text-indigo-ink",
+                content: <>{todo.due && todo.due.length > 10 ? <span className="font-mono">{todo.due.slice(11)} </span> : null}{todo.title || "Sans titre"}</>,
+              }))}
+            onMove={(id, day) => update(id, { due: moveDue(todos.find((todo) => todo.id === id)?.due, day) })}
+          />
+        )}
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-3">
-      {total > 0 && (
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-[13px] text-muted">{completedCount} / {total} terminée{completedCount > 1 ? "s" : ""}</span>
-          <div className="h-1.5 w-32 overflow-hidden rounded-full bg-chip">
-            <div className="h-full rounded-full bg-neon-dot transition-all duration-300" style={{ width: `${(completedCount / total) * 100}%` }} />
-          </div>
-        </div>
-      )}
+      <div className="flex items-center gap-3">
+        {total > 0 && (
+          <>
+            <span className="font-mono text-[13px] text-muted">{completedCount} / {total} terminée{completedCount > 1 ? "s" : ""}</span>
+            <div className="h-1.5 w-32 overflow-hidden rounded-full bg-chip max-[639px]:hidden">
+              <div className="h-full rounded-full bg-neon-dot transition-all duration-300" style={{ width: `${(completedCount / total) * 100}%` }} />
+            </div>
+          </>
+        )}
+        {viewSwitch}
+      </div>
 
       <ul className="flex flex-col" aria-label="Tâches à faire">
         {withChildren(active).map(renderTodo)}

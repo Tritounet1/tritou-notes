@@ -320,7 +320,7 @@ export const DocumentPage = () => {
 
           {document.type === "TODO" && (
             <div className="pb-20">
-              <TodoEditor key={loadedVersion} data={text} onChange={handleTextChange} readOnly={!canModify} />
+              <TodoEditor key={loadedVersion} data={text} onChange={handleTextChange} readOnly={!canModify} viewKey={`todo-view:${document.id}`} />
             </div>
           )}
 

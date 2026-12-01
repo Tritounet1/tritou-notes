@@ -26,7 +26,7 @@ export interface DbRow {
 export interface DatabaseData {
   columns: DbColumn[];
   rows: DbRow[];
-  view?: { sort?: { column: string; direction: "asc" | "desc" } | null; filters?: { column: string; op: string; value?: unknown }[] };
+  view?: { sort?: { column: string; direction: "asc" | "desc" } | null; filters?: { column: string; op: string; value?: unknown }[]; layout?: "table" | "board" | "calendar"; groupBy?: string; dateColumn?: string };
   /** Fed by a scheduler: each scraped item is a row, updated at each run. */
   source?: { schedulerId: number; lastSync?: string; error?: string | null };
 }

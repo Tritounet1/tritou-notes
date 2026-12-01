@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { parseCsv } from "../utils/importExport";
 import { DatabaseSource } from "./DatabaseSource";
+import { BoardView } from "./views/BoardView";
+import { CalendarView } from "./views/CalendarView";
 import {
+  cellText,
   importRows,
   choiceTone,
   COLUMN_TYPES,
@@ -158,6 +161,16 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, o
   const setColumn = (next: DbColumn) => update((draft) => ({ ...draft, columns: draft.columns.map((column) => (column.id === next.id ? next : column)) }));
   const rows = visibleRows(db, search);
   const filters = db.view.filters;
+  const layout = db.view.layout ?? "table";
+  const setView = (next: Partial<DatabaseData["view"]>) => update((draft) => ({ ...draft, view: { ...draft.view, ...next } }));
+  const selectColumns = db.columns.filter((column) => column.type === "select");
+  const dateColumns = db.columns.filter((column) => column.type === "date");
+  const groupColumn = selectColumns.find((column) => column.id === db.view.groupBy) ?? selectColumns[0];
+  const dateColumn = dateColumns.find((column) => column.id === db.view.dateColumn) ?? dateColumns[0];
+  // A row's name: its first text column (else its first non-empty cell).
+  const titleColumn = db.columns.find((column) => column.type === "text") ?? db.columns[0];
+  const rowTitle = (row: (typeof rows)[number]) => cellText(titleColumn ? row.cells[titleColumn.id] : null) || Object.values(row.cells).map(cellText).find(Boolean) || "Sans nom";
+  const addRow = (cells: Record<string, CellValue>) => update((draft) => ({ ...draft, rows: [...draft.rows, { id: newId(), cells }] }));
 
   return (
     <div className="flex flex-col gap-3">
@@ -177,6 +190,11 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, o
           </span>
         )}
         <span className="ml-auto font-mono text-xs text-muted">{rows.length} / {db.rows.length} ligne{db.rows.length > 1 ? "s" : ""}</span>
+        <div role="group" aria-label="Affichage" className="segmented text-xs">
+          {([["table", "Tableau"], ["board", "Kanban"], ["calendar", "Calendrier"]] as const).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={layout === value} disabled={readOnly && layout !== value} onClick={() => setView({ layout: value === "table" ? undefined : value })}>{label}</button>
+          ))}
+        </div>
         {!readOnly && (
           <label className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-2 hover:bg-chip hover:text-ink" title="Ajoute les lignes d’un CSV (colonnes reconnues par leur nom, types détectés pour les nouvelles)">
             Importer un CSV
@@ -234,7 +252,75 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, o
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-line">
+      {layout === "board" && (
+        groupColumn ? (
+          <div className="flex flex-col gap-2">
+            {selectColumns.length > 1 && (
+              <label className="flex items-center gap-2 self-start text-xs text-muted">
+                Colonnes selon
+                <select value={groupColumn.id} disabled={readOnly} onChange={(event) => setView({ groupBy: event.target.value })} className="input min-h-8 w-auto text-xs">
+                  {selectColumns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                </select>
+              </label>
+            )}
+            <BoardView
+              readOnly={readOnly}
+              columns={[...(groupColumn.options ?? []).map((option) => ({ id: option, label: option, tone: choiceTone(groupColumn, option) })), { id: "", label: `Sans ${groupColumn.name.toLowerCase()}`, tone: "bg-chip text-muted" }]}
+              cards={rows.map((row) => {
+                const value = row.cells[groupColumn.id];
+                const column = typeof value === "string" && (groupColumn.options ?? []).includes(value) ? value : "";
+                const others = db.columns.filter((item) => item.id !== groupColumn.id && item.id !== titleColumn?.id && cellText(row.cells[item.id])).slice(0, 3);
+                return {
+                  id: row.id,
+                  column,
+                  content: (
+                    <span className="flex flex-col gap-1 pr-12">
+                      <span className="break-words font-medium text-ink">{rowTitle(row)}</span>
+                      {others.map((item) => (
+                        <span key={item.id} className="truncate text-xs text-muted"><span className="text-muted/70">{item.name} : </span>{cellText(row.cells[item.id])}</span>
+                      ))}
+                    </span>
+                  ),
+                };
+              })}
+              onMove={(rowId, column) => setCell(rowId, groupColumn.id, column || null)}
+              footer={(column) => !readOnly ? (
+                <button type="button" onClick={() => addRow(column.id ? { [groupColumn.id]: column.id } : {})} className="cursor-pointer self-start rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-chip hover:text-ink">+ Nouvelle ligne</button>
+              ) : null}
+            />
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">La vue Kanban range les lignes selon une colonne <b>Sélection</b> (statut, catégorie…) : ajoutez-en une.</p>
+        )
+      )}
+
+      {layout === "calendar" && (
+        dateColumn ? (
+          <div className="flex flex-col gap-2">
+            {dateColumns.length > 1 && (
+              <label className="flex items-center gap-2 self-start text-xs text-muted">
+                Dates de
+                <select value={dateColumn.id} disabled={readOnly} onChange={(event) => setView({ dateColumn: event.target.value })} className="input min-h-8 w-auto text-xs">
+                  {dateColumns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                </select>
+              </label>
+            )}
+            <CalendarView
+              readOnly={readOnly}
+              undatedLabel={`Sans ${dateColumn.name.toLowerCase()}`}
+              items={rows.map((row) => {
+                const value = row.cells[dateColumn.id];
+                return { id: row.id, label: rowTitle(row), day: typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null, content: rowTitle(row) };
+              })}
+              onMove={(rowId, day) => setCell(rowId, dateColumn.id, day)}
+            />
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">La vue Calendrier place les lignes selon une colonne <b>Date</b> : ajoutez-en une.</p>
+        )
+      )}
+
+      {layout === "table" && <div className="overflow-x-auto rounded-2xl border border-line">
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="bg-paper-soft">
@@ -257,7 +343,7 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, o
                           update((draft) => ({
                             columns: draft.columns.filter((item) => item.id !== column.id),
                             rows: draft.rows.map((row) => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([key]) => key !== column.id)) })),
-                            view: { sort: draft.view.sort?.column === column.id ? null : draft.view.sort, filters: draft.view.filters.filter((filter) => filter.column !== column.id) },
+                            view: { ...draft.view, sort: draft.view.sort?.column === column.id ? null : draft.view.sort, filters: draft.view.filters.filter((filter) => filter.column !== column.id) },
                           }));
                           setMenuOpen(null);
                         }}
@@ -311,8 +397,8 @@ export const DatabaseEditor = ({ data, onChange, readOnly = false, documentId, o
             )}
           </tbody>
         </table>
-      </div>
-      {!readOnly && (
+      </div>}
+      {!readOnly && layout === "table" && (
         <button
           type="button"
           onClick={() => {
