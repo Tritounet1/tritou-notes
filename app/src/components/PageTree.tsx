@@ -350,7 +350,7 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
                   {page.icon ? <span aria-hidden="true" className="text-[14px] leading-none">{page.icon}</span> : <span className={`h-2 w-2 rounded-[3px] ${dot}`} />}
                 </span>
               )}
-              <Link to={`/document/${page.id}`} className="min-w-0 flex-1 truncate py-1" draggable={false}>
+              <Link to={`/document/${page.id}`} title={page.title || "Sans titre"} className="min-w-0 flex-1 truncate py-1" draggable={false}>
                 {page.title || "Sans titre"}
               </Link>
               {canCreate && (

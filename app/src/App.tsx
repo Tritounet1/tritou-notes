@@ -143,7 +143,7 @@ const Shell = ({ children }: { children: ReactNode }) => {
         id="app-sidebar"
         // Choosing a link closes the drawer.
         onClick={(e) => (e.target as HTMLElement).closest("a") && setNavOpen(false)}
-        className={`flex-[1_1_248px] max-w-full min-[840px]:sticky min-[840px]:top-0 min-[840px]:h-screen ${
+        className={`min-w-0 max-w-full min-[840px]:w-[256px] min-[840px]:flex-none min-[840px]:sticky min-[840px]:top-0 min-[840px]:h-screen ${
           navOpen ? "max-[839px]:fixed max-[839px]:inset-y-0 max-[839px]:left-0 max-[839px]:z-50 max-[839px]:w-[min(300px,85vw)] max-[839px]:bg-frame max-[839px]:shadow-xl" : "max-[839px]:hidden"
         }`}
       >
