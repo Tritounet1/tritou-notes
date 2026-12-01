@@ -33,6 +33,7 @@ const QuickAddPage = preloadable(() => import("./QuickAddPage"), (module) => mod
 const GraphPage = preloadable(() => import("./GraphPage"), (module) => module.GraphPage);
 const AssistantPage = preloadable(() => import("./AssistantPage"), (module) => module.AssistantPage);
 const ReviewPage = preloadable(() => import("./ReviewPage"), (module) => module.ReviewPage);
+const SharePage = preloadable(() => import("./SharePage"), (module) => module.SharePage);
 
 /**
  * The chunk of the page being opened starts downloading with the app, in parallel with the
@@ -56,6 +57,7 @@ const ROUTE_CHUNKS: [RegExp, { preload: () => Promise<unknown> }][] = [
   [/^\/trash/, TrashPage],
   [/^\/today/, TodayPage],
   [/^\/review/, ReviewPage],
+  [/^\/share/, SharePage],
   [/^\/graph/, GraphPage],
   [/^\/quick-add/, QuickAddPage],
 ];
@@ -270,6 +272,14 @@ export const App = () => {
             element={
               <ProtectedRoute>
                 <TodayPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/share"
+            element={
+              <ProtectedRoute>
+                <SharePage />
               </ProtectedRoute>
             }
           />

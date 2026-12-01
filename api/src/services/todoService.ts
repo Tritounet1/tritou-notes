@@ -81,13 +81,14 @@ export const scheduleTodoReminders = () => appQueue.upsertJobScheduler("todo-rem
 
 
 /** Adds a task at the end of a to-do page (quick add); a version is kept, like any edit. */
-export const addTodo = async (documentId: number, userId: number, input: { title?: unknown; due?: unknown; priority?: unknown }) => {
+export const addTodo = async (documentId: number, userId: number, input: { title?: unknown; due?: unknown; priority?: unknown; description?: unknown }) => {
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 500) : "";
   if (!title) throw httpError("La tâche est vide.");
   const page = await prisma.document.findFirst({ where: { id: documentId, type: "TODO", deleted_at: null } });
   if (!page) throw notFound("Liste de tâches introuvable");
   const extras = todoExtras({ due: input.due === "" ? undefined : input.due, priority: input.priority === "" ? undefined : input.priority });
-  const todo = withExtras({ id: Math.random().toString(36).slice(2, 10), title, description: "", completed: false, createdAt: new Date().toISOString() }, extras);
+  const description = typeof input.description === "string" ? input.description.trim().slice(0, 2000) : "";
+  const todo = withExtras({ id: Math.random().toString(36).slice(2, 10), title, description, completed: false, createdAt: new Date().toISOString() }, extras);
   await reviseDocument(documentId, userId, { text: JSON.stringify({ todos: [...todosOf(page.text), todo] }) }, { mergeRecent: true });
   return todo;
 };
