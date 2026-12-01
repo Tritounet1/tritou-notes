@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../config/prismaClient";
-import { getLinkPreview } from "../utils/linkPreview";
+import { fetchPublicPage, getLinkPreview } from "../utils/linkPreview";
+import { MAX_IMAGE_SIZE, prepareImage, storeImage } from "../utils/documentImageStorage";
 import { agenda } from "../services/todoService";
 import { semanticSearch } from "../services/semanticService";
 import { COVER_PRESETS, reviseDocument } from "../utils/documentRevision";
@@ -42,7 +43,70 @@ export const webLinkBlock = async (url: string, mode?: string) => {
   return { block: `::link[${encodeURIComponent(JSON.stringify(data))}]::`, title: preview?.title ?? null, mode: chosen };
 };
 
+/** A block on its own line, in place of an exact passage (found once) or at the end of the text. */
+export const insertBlock = (text: string, block: string, replaceText?: unknown) => {
+  if (replaceText === undefined) return `${text}${text && !text.endsWith("\n") ? "\n\n" : ""}${block}\n`;
+  const search = string(replaceText, "replace_text");
+  const count = text.split(search).length - 1;
+  if (count !== 1) throw new ToolError(count === 0 ? "`replace_text` est introuvable : relis la page et copie le passage exact." : `\`replace_text\` apparaît ${count} fois : ajoute du contexte.`);
+  const at = text.indexOf(search);
+  const before = text.slice(0, at);
+  const after = text.slice(at + search.length);
+  return `${before}${before && !before.endsWith("\n") ? "\n" : ""}${block}${after && !after.startsWith("\n") ? "\n" : ""}${after}`;
+};
+
 export const pageExtraTools: Record<string, Tool> = {
+  upload_image: {
+    definition: {
+      name: "upload_image",
+      description:
+        "Télécharge une image depuis une URL publique (JPEG, PNG, WebP, GIF ; 10 Mo au plus) et l’insère dans une page texte, hébergée par Tritou Notes (elle ne dépend plus du site d’origine). " +
+        "Avec `replace_text` (passage exact présent une fois, ex. « 🖼️ Image Notion »), l’image le remplace ; sinon elle est ajoutée à la fin.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "integer", description: "Page texte" },
+          url: { type: "string", description: "URL https de l’image" },
+          alt: { type: "string", description: "Texte alternatif (description courte)" },
+          caption: { type: "string", description: "Légende affichée sous l’image" },
+          width: { type: "integer", description: "Largeur en % de la page (25 à 100, 100 par défaut)" },
+          replace_text: { type: "string" },
+        },
+        required: ["id", "url"],
+      },
+    },
+    run: async ({ id, url, alt, caption, width, replace_text }, ctx) => {
+      requirePermission(ctx, "modifyDocument");
+      const page = await findPage(id);
+      if (page.type !== "TEXT") throw new ToolError("Les images ne s’insèrent que dans une page texte.");
+      const size = width === undefined ? 100 : Number(width);
+      if (!Number.isInteger(size) || size < 25 || size > 100) throw new ToolError("`width` doit être entre 25 et 100.");
+      const altText = alt === undefined ? "" : string(alt, "alt", { allowEmpty: true }).slice(0, 255);
+      const captionText = caption === undefined ? "" : string(caption, "caption", { allowEmpty: true }).slice(0, 500);
+      // Placed first: a wrong replace_text fails before anything is downloaded or stored.
+      const imageId = randomUUID();
+      const block = `::image[${encodeURIComponent(JSON.stringify({ id: imageId, caption: captionText, alt: altText, width: size }))}]::`;
+      const text = insertBlock(page.text, block, replace_text);
+      let fetched: Awaited<ReturnType<typeof fetchPublicPage>>;
+      try {
+        fetched = await fetchPublicPage(string(url, "url").trim(), AbortSignal.timeout(20_000), 0, MAX_IMAGE_SIZE);
+      } catch (error) {
+        throw new ToolError(`Image inaccessible : ${error instanceof Error ? error.message : "erreur réseau"}`);
+      }
+      if (fetched.truncated) throw new ToolError("L’image dépasse 10 Mo.");
+      // Re-encoded (and so checked): only real raster images get through.
+      const prepared = await prepareImage(fetched.data).catch((error: Error) => {
+        throw new ToolError(error.message);
+      });
+      await storeImage(page.id, imageId, prepared.data);
+      const filename = (new URL(fetched.url).pathname.split("/").pop() || "image").slice(0, 255);
+      await prisma.documentImage.create({ data: { id: imageId, documentId: page.id, filename, mimeType: prepared.mimeType, size: prepared.data.length, width: prepared.width, height: prepared.height } });
+      await reviseDocument(page.id, ctx.userId, { text }, { expectedLastUpdate: page.last_update }).catch(asToolError);
+      ctx.changed.add(page.id);
+      return { output: { ok: true, imageId, width: prepared.width, height: prepared.height }, summary: `Image ajoutée à ${label(page.title)}` };
+    },
+  },
+
   add_link_block: {
     definition: {
       name: "add_link_block",
@@ -66,19 +130,7 @@ export const pageExtraTools: Record<string, Tool> = {
       const page = await findPage(id);
       if (page.type !== "TEXT") throw new ToolError("Les liens riches ne s’insèrent que dans une page texte.");
       const { block, title, mode: chosen } = await webLinkBlock(string(url, "url").trim(), mode === undefined ? undefined : String(mode));
-      let text: string;
-      if (replace_text !== undefined) {
-        const search = string(replace_text, "replace_text");
-        const count = page.text.split(search).length - 1;
-        if (count !== 1) throw new ToolError(count === 0 ? "`replace_text` est introuvable : relis la page et copie le passage exact." : `\`replace_text\` apparaît ${count} fois : ajoute du contexte.`);
-        // The block needs a line of its own.
-        const at = page.text.indexOf(search);
-        const before = page.text.slice(0, at);
-        const after = page.text.slice(at + search.length);
-        text = `${before}${before && !before.endsWith("\n") ? "\n" : ""}${block}${after && !after.startsWith("\n") ? "\n" : ""}${after}`;
-      } else {
-        text = `${page.text}${page.text && !page.text.endsWith("\n") ? "\n\n" : ""}${block}\n`;
-      }
+      const text = insertBlock(page.text, block, replace_text);
       await reviseDocument(page.id, ctx.userId, { text }, { expectedLastUpdate: page.last_update }).catch(asToolError);
       ctx.changed.add(page.id);
       return { output: { ok: true, mode: chosen, title }, summary: `Lien ajouté à ${label(page.title)}${title ? ` : ${title}` : ""}` };

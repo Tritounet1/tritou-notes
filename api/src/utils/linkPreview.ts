@@ -64,7 +64,7 @@ export function parsePublicUrl(input: string): URL {
   return url;
 }
 
-export async function fetchPublicPage(input: string, signal: AbortSignal, redirects = 0, maxBytes = 512 * 1024): Promise<{ url: string; body: string; contentType: string }> {
+export async function fetchPublicPage(input: string, signal: AbortSignal, redirects = 0, maxBytes = 512 * 1024): Promise<{ url: string; body: string; contentType: string; data: Buffer; truncated: boolean }> {
   const url = parsePublicUrl(input);
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = await lookup(hostname, { all: true });
@@ -95,7 +95,9 @@ export async function fetchPublicPage(input: string, signal: AbortSignal, redire
       const finish = () => {
         if (done) return;
         done = true;
-        resolve({ url: url.href, body: Buffer.concat(chunks).toString("utf8"), contentType: response.headers["content-type"] || "" });
+        const data = Buffer.concat(chunks);
+        // `data`: the raw bytes (images); `truncated`: the response was longer than maxBytes.
+        resolve({ url: url.href, body: data.toString("utf8"), contentType: response.headers["content-type"] || "", data, truncated: size > maxBytes });
       };
       response.on("data", (chunk: Buffer) => {
         if (done) return;

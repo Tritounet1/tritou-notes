@@ -75,7 +75,7 @@ describe("public page responses", () => {
       queueMicrotask(() => callback(response));
       return new EventEmitter();
     });
-    await expect(fetchPublicPage("https://example.com/page", AbortSignal.timeout(1000))).resolves.toEqual({ url: "https://example.com/page", body: "<title>Page</title>", contentType: "text/html; charset=utf-8" });
+    await expect(fetchPublicPage("https://example.com/page", AbortSignal.timeout(1000))).resolves.toMatchObject({ url: "https://example.com/page", body: "<title>Page</title>", contentType: "text/html; charset=utf-8", truncated: false });
   });
 
   it("reads only the first 512 KB of a big page (its head holds the preview tags)", async () => {
@@ -140,7 +140,9 @@ describe("bounded preview fetching", () => {
   });
   it("stops reading a response at 512 KiB", async () => {
     pageResponse(Buffer.alloc(512 * 1024 + 1));
-    expect((await fetchPublicPage("https://example.com", AbortSignal.timeout(1000))).body.length).toBe(512 * 1024);
+    const page = await fetchPublicPage("https://example.com", AbortSignal.timeout(1000));
+    expect(page.body.length).toBe(512 * 1024);
+    expect(page.truncated).toBe(true);
   });
   it("propagates connection errors", async () => {
     mocks.lookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);

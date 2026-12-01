@@ -3,7 +3,10 @@ import { db, resetDatabase } from "./helpers/database";
 vi.mock("../config/prismaClient", async () => ({ prisma: (await import("./helpers/database")).db }));
 vi.mock("../config/queue", () => ({ scrapeQueue: {}, appQueue: {} }));
 const preview = vi.hoisted(() => vi.fn());
-vi.mock("../utils/linkPreview", async (original) => ({ ...(await original<typeof import("../utils/linkPreview")>()), getLinkPreview: preview }));
+const fetchPage = vi.hoisted(() => vi.fn());
+vi.mock("../utils/linkPreview", async (original) => ({ ...(await original<typeof import("../utils/linkPreview")>()), getLinkPreview: preview, fetchPublicPage: fetchPage }));
+const images = vi.hoisted(() => ({ prepareImage: vi.fn(), storeImage: vi.fn() }));
+vi.mock("../utils/documentImageStorage", async (original) => ({ ...(await original<typeof import("../utils/documentImageStorage")>()), ...images }));
 import { runTool, type ToolContext } from "../ai/tools";
 
 const ctx = (overrides: Partial<ToolContext> = {}): ToolContext => ({ userId: 7, isAdmin: true, permissions: null, changed: new Set(), ...overrides });
@@ -17,6 +20,40 @@ beforeEach(() => {
 });
 
 const blockOf = (text: string) => JSON.parse(decodeURIComponent(/::link\[(.*)\]::/.exec(text)![1]));
+
+describe("upload_image", () => {
+  const png = { url: "https://cdn.example/plan.png?sig=1", body: "", contentType: "image/png", data: Buffer.from("png"), truncated: false };
+  beforeEach(() => {
+    fetchPage.mockReset().mockResolvedValue(png);
+    images.prepareImage.mockReset().mockResolvedValue({ data: Buffer.from("webp"), width: 800, height: 600, mimeType: "image/webp" });
+    images.storeImage.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("downloads, re-encodes and inserts an image in place of a marker", async () => {
+    db.document.findFirst.mockResolvedValue({ ...page, text: "Avant\n🖼️ Image Notion\nAprès" });
+    const result = await run("upload_image", { id: 3, url: "https://cdn.example/plan.png?sig=1", alt: "Plan", width: 60, replace_text: "🖼️ Image Notion" });
+    expect(result).toMatchObject({ ok: true, output: { width: 800, height: 600 } });
+    const imageId = (result.output as { imageId: string }).imageId;
+    expect(images.storeImage).toHaveBeenCalledWith(3, imageId, Buffer.from("webp"));
+    expect(db.documentImage.create.mock.calls[0][0].data).toMatchObject({ id: imageId, documentId: 3, filename: "plan.png", mimeType: "image/webp" });
+    const text = db.document.update.mock.calls[0][0].data.text as string;
+    expect(text).toMatch(/^Avant\n::image\[.*\]::\nAprès$/);
+    expect(JSON.parse(decodeURIComponent(/::image\[(.*)\]::/.exec(text)![1]))).toEqual({ id: imageId, caption: "", alt: "Plan", width: 60 });
+  });
+
+  it("refuses big files, non-images, bad widths and unknown markers before storing anything", async () => {
+    fetchPage.mockResolvedValue({ ...png, truncated: true });
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/big.png" })).toMatchObject({ ok: false, summary: expect.stringContaining("10 Mo") });
+    fetchPage.mockResolvedValue(png);
+    images.prepareImage.mockRejectedValue(Object.assign(new Error("Formats acceptés : JPEG, PNG, WebP et GIF."), { status: 415 }));
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/x.svg" })).toMatchObject({ ok: false, summary: expect.stringContaining("Formats acceptés") });
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/x.png", width: 5 })).toMatchObject({ ok: false });
+    expect(await run("upload_image", { id: 3, url: "https://cdn.example/x.png", replace_text: "absent" })).toMatchObject({ ok: false, summary: expect.stringContaining("introuvable") });
+    fetchPage.mockRejectedValue(new Error("Adresse non publique."));
+    expect(await run("upload_image", { id: 3, url: "http://10.0.0.1/x.png" })).toMatchObject({ ok: false, summary: expect.stringContaining("non publique") });
+    expect(images.storeImage).not.toHaveBeenCalled();
+  });
+});
 
 describe("link blocks", () => {
   it("embeds YouTube videos in place of a Markdown link", async () => {
