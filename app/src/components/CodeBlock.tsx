@@ -1,7 +1,9 @@
 import { languages } from "@codemirror/language-data";
 import { vscodeDark } from "@uiw/codemirror-theme-vscode";
 import CodeMirror, { type ReactCodeMirrorProps } from "@uiw/react-codemirror";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+
+const MermaidDiagram = lazy(() => import("./MermaidDiagram").then((module) => ({ default: module.MermaidDiagram })));
 
 const options = [
   ["", "Texte brut"], ["javascript", "JavaScript"], ["typescript", "TypeScript"],
@@ -9,7 +11,7 @@ const options = [
   ["css", "CSS"], ["json", "JSON"], ["sql", "SQL"], ["shell", "Shell / Bash"],
   ["java", "Java"], ["c", "C"], ["cpp", "C++"], ["csharp", "C#"],
   ["php", "PHP"], ["go", "Go"], ["rust", "Rust"], ["ruby", "Ruby"],
-  ["yaml", "YAML"], ["markdown", "Markdown"], ["xml", "XML"],
+  ["yaml", "YAML"], ["markdown", "Markdown"], ["xml", "XML"], ["mermaid", "Mermaid (diagramme)"],
 ];
 const aliases: Record<string, string> = {
   js: "javascript", ts: "typescript", py: "python", sh: "shell", bash: "shell",
@@ -30,6 +32,9 @@ export function CodeBlock({ value, language, readOnly = false, autoFocus, onFocu
   const selected = aliases[language.toLowerCase()] ?? language.toLowerCase();
   const [loaded, setLoaded] = useState<{ language: string; extensions: ReactCodeMirrorProps["extensions"]; failed: boolean }>();
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
+  // Mermaid blocks show the diagram; the code stays one click away (and open while editing it).
+  const isDiagram = selected === "mermaid";
+  const [showCode, setShowCode] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -98,6 +103,11 @@ export function CodeBlock({ value, language, readOnly = false, autoFocus, onFocu
           </span>
         </label>
         <div className="flex items-center gap-0.5 text-code-faint">
+          {isDiagram && (
+            <button type="button" onClick={() => setShowCode(!showCode)} aria-pressed={showCode} className="mr-1 cursor-pointer rounded-[7px] px-2 py-1 font-mono text-xs transition hover:bg-white/10 hover:text-code-ink">
+              {showCode ? "Masquer le code" : readOnly ? "Voir le code" : "Modifier le code"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void copy()}
@@ -123,7 +133,12 @@ export function CodeBlock({ value, language, readOnly = false, autoFocus, onFocu
           )}
         </div>
       </div>
-      <CodeMirror
+      {isDiagram && (
+        <Suspense fallback={<p className="px-4 py-6 text-center text-xs text-muted">Dessin du diagramme…</p>}>
+          <MermaidDiagram code={value} />
+        </Suspense>
+      )}
+      {(!isDiagram || showCode) && <CodeMirror
         value={value}
         theme={vscodeDark}
         extensions={loaded?.language === selected ? loaded.extensions : []}
@@ -136,7 +151,7 @@ export function CodeBlock({ value, language, readOnly = false, autoFocus, onFocu
         maxHeight="600px"
         aria-label="Contenu du bloc de code"
         basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false, highlightActiveLineGutter: false }}
-      />
+      />}
       <p role="status" aria-live="polite" className={copyStatus === "error" || loaded?.failed ? "px-4 py-2 font-mono text-xs text-neon" : "sr-only"}>
         {copyStatus === "error" ? "La copie a échoué. Sélectionnez le code pour le copier manuellement." : copyStatus === "copied" ? "Code copié dans le presse-papiers." : loaded?.failed ? "Coloration indisponible pour ce langage." : ""}
       </p>
