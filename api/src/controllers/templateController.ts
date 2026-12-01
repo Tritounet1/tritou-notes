@@ -1,3 +1,4 @@
+import { nextPosition } from "../services/documentService";
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../config/prismaClient";
 import { reviseDocument } from "../utils/documentRevision";
@@ -37,7 +38,7 @@ export const openDailyPage = async (req: Request, res: Response, next: NextFunct
     const authorId = req.user.id;
     const owner = { author: { connect: { id: authorId } }, lastEditor: { connect: { id: authorId } } };
     let journal = await prisma.document.findFirst({ where: { title: JOURNAL_TITLE, type: "TEXT", parentId: null, deleted_at: null }, orderBy: { id: "asc" } });
-    journal ??= await prisma.document.create({ data: { title: JOURNAL_TITLE, type: "TEXT", icon: "📓", text: "Une page par jour, créée depuis « Page du jour ».", ...owner } });
+    journal ??= await prisma.document.create({ data: { title: JOURNAL_TITLE, type: "TEXT", icon: "📓", text: "Une page par jour, créée depuis « Page du jour ».", position: await nextPosition(null, null), ...owner } });
     const title = dailyTitle();
     const existing = await prisma.document.findFirst({ where: { parentId: journal.id, title, deleted_at: null } });
     if (existing) {
@@ -46,7 +47,7 @@ export const openDailyPage = async (req: Request, res: Response, next: NextFunct
     }
     const template = findTemplate("journal")!;
     const page = await prisma.document.create({
-      data: { title, type: "TEXT", icon: template.icon, text: template.content(longDate()), parent: { connect: { id: journal.id } }, ...owner },
+      data: { title, type: "TEXT", icon: template.icon, text: template.content(longDate()), position: await nextPosition(journal.id, null), parent: { connect: { id: journal.id } }, ...owner },
     });
     // The journal lists its days, like any sub-page.
     await reviseDocument(journal.id, authorId, { text: `${journal.text.trimEnd()}\n\n::page[${page.id}]::` }).catch(() => undefined);

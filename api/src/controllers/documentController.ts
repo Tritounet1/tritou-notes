@@ -4,7 +4,7 @@ import { httpError } from "../utils/httpError";
 import { findTemplate, longDate } from "../utils/pageTemplates";
 import { emptyDatabase } from "../utils/database";
 import { prisma } from "../config/prismaClient";
-import { ACTIVE, trashDocumentTree } from "../services/documentService";
+import { ACTIVE, nextPosition, trashDocumentTree } from "../services/documentService";
 import { schedulerPreview } from "../services/schedulerService";
 import { ancestorsOf, resolveParent } from "../utils/documentTree";
 import { DocumentConflictError, reviseDocument } from "../utils/documentRevision";
@@ -33,6 +33,7 @@ export const createDocument = async (
       data: {
         title: title,
         type: type,
+        position: await nextPosition(parent, folder),
         ...(template && { text: template.content(longDate()), icon: template.icon }),
         ...(!template && type === "DATABASE" && { text: JSON.stringify(emptyDatabase()) }),
         ...(parent !== null && { parent: { connect: { id: parent } } }),
@@ -58,7 +59,7 @@ export const getDocuments = async (
     // The page list (sidebar, dashboard, palette) never needs the content: no text.
     const documents = await prisma.document.findMany({
       where: ACTIVE,
-      select: { id: true, title: true, type: true, icon: true, public: true, parentId: true, folderId: true, authorId: true, lastEditorId: true, created_at: true, last_update: true },
+      select: { id: true, title: true, type: true, icon: true, public: true, parentId: true, folderId: true, position: true, authorId: true, lastEditorId: true, created_at: true, last_update: true },
       orderBy: { id: "asc" },
     });
     res.json(documents);
@@ -88,7 +89,7 @@ export const getDocumentById = async (
       prisma.document.findMany({
         where: { parentId: id, ...ACTIVE },
         select: { id: true, title: true, type: true, icon: true, public: true },
-        orderBy: { created_at: "asc" },
+        orderBy: [{ position: "asc" }, { created_at: "asc" }],
       }),
       // Backlinks: the pages that mention this one ([Titre](/document/id)).
       prisma.document.findMany({

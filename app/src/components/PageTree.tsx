@@ -15,6 +15,7 @@ interface PageRow {
   icon?: string | null;
   parentId: number | null;
   folderId: number | null;
+  position?: number;
   created_at: string;
 }
 
@@ -81,6 +82,8 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
   const [renaming, setRenaming] = useState<number | null>(null);
   const [movingFolder, setMovingFolder] = useState<FolderRow | null>(null);
   const [dropTarget, setDropTarget] = useState<number | "root" | null>(null);
+  // Reordering: the page a dragged page will be dropped before or after.
+  const [dropLine, setDropLine] = useState<{ id: number; after: boolean } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const canCreate = hasPermission("createDocument");
@@ -137,7 +140,7 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
 
   const subPages = new Map<number, PageRow[]>();
   const pagesInFolder = new Map<number | null, PageRow[]>();
-  for (const page of [...pages].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+  for (const page of [...pages].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.created_at.localeCompare(b.created_at))) {
     if (page.parentId !== null && pageById.has(page.parentId)) {
       subPages.set(page.parentId, [...(subPages.get(page.parentId) ?? []), page]);
     } else {
@@ -264,6 +267,57 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
         }
       : {};
 
+  /** Drops a page before or after another one: moved to its level if needed, then reordered. */
+  const placePage = async (id: number, target: PageRow, after: boolean) => {
+    const page = pageById.get(id);
+    if (!page || id === target.id) return;
+    // Not under itself: a page cannot become its own descendant.
+    for (let up = pageById.get(target.parentId ?? NaN); up; up = pageById.get(up.parentId ?? NaN)) if (up.id === id) return;
+    const targetFolder = target.parentId === null ? target.folderId : null;
+    const samePlace = page.parentId === target.parentId && (target.parentId !== null || page.folderId === target.folderId);
+    if (!samePlace) {
+      const move = target.parentId !== null ? { parentId: target.parentId } : targetFolder !== null ? { folderId: targetFolder } : { parentId: null, folderId: null };
+      const res = await apiFetch(`/api/documents/${id}`, { method: "PUT", body: JSON.stringify(move) });
+      if (!res.ok) return refresh();
+    }
+    const siblings = (target.parentId !== null ? subPages.get(target.parentId) : pagesInFolder.get(targetFolder !== null && folderById.has(targetFolder) ? targetFolder : null)) ?? [];
+    const ids = siblings.map((sibling) => sibling.id).filter((sibling) => sibling !== id);
+    ids.splice(ids.indexOf(target.id) + (after ? 1 : 0), 0, id);
+    // Shown at once; the server confirms.
+    setPages((list) => list.map((row) => (ids.includes(row.id) ? { ...row, position: ids.indexOf(row.id), ...(row.id === id && { parentId: target.parentId, folderId: targetFolder }) } : row)));
+    await apiFetch("/api/documents/order", { method: "POST", body: JSON.stringify({ ids }) });
+    refresh();
+  };
+
+  const pageDropProps = (target: PageRow) =>
+    canModify
+      ? {
+          onDragOver: (e: DragEvent) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = "move";
+            const box = e.currentTarget.getBoundingClientRect();
+            const after = e.clientY > box.top + box.height / 2;
+            setDropLine((line) => (line?.id === target.id && line.after === after ? line : { id: target.id, after }));
+            setDropTarget(null);
+          },
+          onDragLeave: (e: DragEvent) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropLine(null);
+          },
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const line = dropLine;
+            setDropLine(null);
+            const raw = e.dataTransfer.getData(DRAG_TYPE);
+            if (!raw || !line) return;
+            const item: DragItem = JSON.parse(raw);
+            if (item.kind === "page") void placePage(item.id, target, line.after);
+          },
+        }
+      : {};
+
   // ---- Rendering ----
   const renderPages = (list: PageRow[], depth: number, seen: Set<number>): ReactNode =>
     list
@@ -275,7 +329,13 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
         const dot = (docTypeStyles[page.type] ?? docTypeStyles.TEXT).dot;
         return (
           <div key={`p${page.id}`} role="treeitem" aria-expanded={kids.length ? open : undefined} aria-selected={active}>
-            <div className={rowClass(active)} style={{ paddingLeft: 4 + depth * 14 }} {...dragProps({ kind: "page", id: page.id })}>
+            <div
+              className={`${rowClass(active)} ${dropLine?.id === page.id ? (dropLine.after ? "shadow-[inset_0_-2px_0_var(--color-indigo)]" : "shadow-[inset_0_2px_0_var(--color-indigo)]") : ""}`}
+              style={{ paddingLeft: 4 + depth * 14 }}
+              {...dragProps({ kind: "page", id: page.id })}
+              {...pageDropProps(page)}
+              onDragEnd={() => setDropLine(null)}
+            >
               {kids.length ? (
                 <button
                   type="button"

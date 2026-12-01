@@ -18,6 +18,8 @@ import { documentFileUpload } from "../middlewares/documentFileUpload";
 
 import { archiveUpload, exportWorkspace, importWorkspace } from "../controllers/workspaceArchiveController";
 
+import { orderPages } from "../services/documentService";
+
 const router = Router();
 router.get("/:id/images/:imageId", getDocumentImage);
 router.post("/:id/images", requirePermission("modifyDocument"), documentImageUpload, uploadDocumentImage);
@@ -26,6 +28,12 @@ router.post("/:id/files", requirePermission("modifyDocument"), documentFileUploa
 
 router.get("/export", exportWorkspace);
 router.post("/import", requirePermission("createDocument"), archiveUpload, importWorkspace);
+// Reorders sibling pages (sidebar drag and drop): { ids } in their new order.
+router.post("/order", requirePermission("modifyDocument"), (req, res, next) => {
+  orderPages(Array.isArray(req.body?.ids) ? req.body.ids : [])
+    .then((result) => res.json(result))
+    .catch(next);
+});
 router.get("/", getDocuments);
 router.get("/shortcuts", getShortcuts);
 router.get("/search", searchDocuments);

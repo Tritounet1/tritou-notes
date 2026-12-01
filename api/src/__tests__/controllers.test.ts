@@ -336,7 +336,7 @@ it("lists pages without their content", async () => {
 describe("document lifecycle", () => {
   it("uses the authenticated author when creating a document", async () => {
     const ctx = await call(documents.createDocument, { title: "Note", type: "TEXT", authorId: 99 });
-    expect(db.document.create).toHaveBeenCalledWith({ data: { title: "Note", type: "TEXT", lastEditor: { connect: { id: 7 } }, author: { connect: { id: 7 } } } });
+    expect(db.document.create).toHaveBeenCalledWith({ data: { title: "Note", type: "TEXT", position: 0, lastEditor: { connect: { id: 7 } }, author: { connect: { id: 7 } } } });
     expect(ctx.status).toHaveBeenCalledWith(201);
   });
   it.each([documents.createDocument, documents.updateDocument])("%s rejects missing authors", async handler => {

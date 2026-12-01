@@ -1,3 +1,4 @@
+import { nextPosition } from "../services/documentService";
 import { documentEvents } from "./documentEvents";
 import { prisma } from "../config/prismaClient";
 import type { Prisma } from "../generated/prisma/client";
@@ -92,6 +93,14 @@ export const reviseDocument = async (id: number, authorId: number, changes: Docu
   const parent = changes.parentId === undefined ? undefined : await resolveParent(changes.parentId, id);
   const folder = changes.folderId === undefined ? undefined : await resolveFolder(changes.folderId);
   if (parent != null && folder != null) throw new InvalidParentError("Une sous-page ne peut pas être dans un dossier");
+  // A moved page goes at the end of its new siblings.
+  let position: number | undefined;
+  if (parent !== undefined || folder !== undefined) {
+    const newParent = parent !== undefined ? parent : folder != null ? null : previous_document.parentId;
+    const newFolder = newParent !== null ? null : folder !== undefined ? folder : previous_document.folderId;
+    const oldFolder = previous_document.parentId !== null ? null : previous_document.folderId;
+    if (newParent !== previous_document.parentId || newFolder !== oldFolder) position = await nextPosition(newParent, newFolder);
+  }
 
   try {
     // The version and the update are written together: a refused update leaves no version behind.
@@ -136,6 +145,7 @@ export const reviseDocument = async (id: number, authorId: number, changes: Docu
             ? { folder: folder === null ? { disconnect: true } : { connect: { id: folder } } }
             : parent != null && { folder: { disconnect: true } }),
           ...(folder != null && parent === undefined && { parent: { disconnect: true } }),
+          ...(position !== undefined && { position }),
           last_update: new Date(),
         },
       });

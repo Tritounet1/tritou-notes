@@ -1,3 +1,4 @@
+import { nextPosition, orderPages } from "../services/documentService";
 import { prisma } from "../config/prismaClient";
 import { reviseDocument } from "../utils/documentRevision";
 import { ancestorsOf, resolveParent } from "../utils/documentTree";
@@ -74,7 +75,7 @@ const pageTools: Record<string, Tool> = {
     run: async ({ query }) => {
       const pages = await prisma.document.findMany({
         where: { deleted_at: null, ...(typeof query === "string" && query.trim() && { title: { contains: query.trim(), mode: "insensitive" as const } }) },
-        select: { id: true, title: true, type: true, parentId: true, folderId: true, last_update: true },
+        select: { id: true, title: true, type: true, parentId: true, folderId: true, position: true, last_update: true },
         orderBy: { last_update: "desc" },
         take: 200,
       });
@@ -119,7 +120,7 @@ const pageTools: Record<string, Tool> = {
       const page = await findPage(id);
       const [ancestors, children, backlinks] = await Promise.all([
         ancestorsOf(page.parentId),
-        prisma.document.findMany({ where: { parentId: page.id, deleted_at: null }, select: { id: true, title: true, type: true } }),
+        prisma.document.findMany({ where: { parentId: page.id, deleted_at: null }, select: { id: true, title: true, type: true }, orderBy: [{ position: "asc" }, { created_at: "asc" }] }),
         prisma.document.findMany({ where: { id: { not: page.id }, text: { contains: `](/document/${page.id})` }, deleted_at: null }, select: { id: true, title: true }, take: 50 }),
       ]);
       if (page.type !== "TEXT") {
@@ -188,6 +189,7 @@ const pageTools: Record<string, Tool> = {
         data: {
           title: name,
           type: pageType,
+          position: await nextPosition(parent, folder),
           text: template ? template.content(longDate()) : pageType === "DATABASE" ? JSON.stringify(emptyDatabase()) : pageType === "TEXT" && typeof text === "string" ? text : "",
           ...(template && { icon: template.icon }),
           author: { connect: { id: ctx.userId } },
@@ -301,6 +303,26 @@ const pageTools: Record<string, Tool> = {
       await reviseDocument(page.id, ctx.userId, folderId != null ? { folderId, parentId: null } : { parentId: parentId ?? null, folderId: null });
       ctx.changed.add(page.id);
       return { output: { ok: true }, summary: `Page déplacée : ${label(page.title)}` };
+    },
+  },
+
+  order_pages: {
+    definition: {
+      name: "order_pages",
+      description:
+        "Change l’ordre de pages sœurs (même page parente, ou même dossier à la racine) : `ids` dans le nouvel ordre. " +
+        "Pour ranger les sous-pages d’une page, lis-la (read_page donne ses sous-pages dans l’ordre actuel) puis donne tous leurs ids.",
+      parameters: { type: "object", properties: { ids: { type: "array", items: { type: "integer" } } }, required: ["ids"] },
+    },
+    run: async ({ ids }, ctx) => {
+      requirePermission(ctx, "modifyDocument");
+      if (!Array.isArray(ids)) throw new ToolError("`ids` doit être une liste d’ids de pages.");
+      await orderPages(ids.map(Number)).catch((error: Error & { status?: number }) => {
+        throw error.status && error.status < 500 ? new ToolError(error.message) : error;
+      });
+      ids.forEach((id) => ctx.changed.add(Number(id)));
+      ctx.treeChanged = true;
+      return { output: { ok: true }, summary: `${ids.length} pages réordonnées` };
     },
   },
 

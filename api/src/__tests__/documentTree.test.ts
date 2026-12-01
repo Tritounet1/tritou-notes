@@ -60,7 +60,7 @@ describe("document controller with sub-pages", () => {
   it("creates a page under a parent", async () => {
     await call(documents.createDocument, { title: "Sub", type: "TEXT", parentId: 1 });
     expect(db.document.create).toHaveBeenCalledWith({
-      data: { title: "Sub", type: "TEXT", parent: { connect: { id: 1 } }, lastEditor: { connect: { id: 7 } }, author: { connect: { id: 7 } } },
+      data: { title: "Sub", type: "TEXT", position: 0, parent: { connect: { id: 1 } }, lastEditor: { connect: { id: 7 } }, author: { connect: { id: 7 } } },
     });
   });
 
@@ -68,6 +68,8 @@ describe("document controller with sub-pages", () => {
     db.document.findFirst.mockResolvedValue(pages[1]);
     await call(documents.updateDocument, { parentId: null });
     expect(db.document.update.mock.calls[0][0].data.parent).toEqual({ disconnect: true });
+    // A moved page goes at the end of its new siblings.
+    expect(db.document.update.mock.calls[0][0].data.position).toBe(0);
 
     db.document.update.mockClear();
     const ctx = await call(documents.updateDocument, { parentId: 3 }, { params: { id: "1" } });

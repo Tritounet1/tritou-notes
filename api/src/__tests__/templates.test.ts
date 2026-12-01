@@ -44,7 +44,8 @@ describe("page templates", () => {
   });
 
   it("opens today's page under Journal, creating both the first time", async () => {
-    db.document.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    // No journal, no last sibling (positions), no page for today.
+    db.document.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     db.document.create.mockResolvedValueOnce({ id: 20, title: "Journal", text: "Intro" }).mockResolvedValueOnce({ id: 21 });
     const created = await call(templates.openDailyPage);
     expect(created.res.status).toHaveBeenCalledWith(201);

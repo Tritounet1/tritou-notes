@@ -75,6 +75,8 @@ model Document {
   /// Page icon (an emoji) shown instead of its type, and cover (a preset name or an https image URL).
   icon              String?
   cover             String?
+  /// Order among its siblings (same parent page, or same folder at the root): ascending.
+  position          Int               @default(0)
 
   @@index([parentId])
   @@index([deleted_at])

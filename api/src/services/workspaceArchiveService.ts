@@ -48,6 +48,7 @@ interface ManifestDocument {
   public: boolean;
   parentId: number | null;
   folderId: number | null;
+  position?: number;
   created_at: string;
   content: string;
   readable: string;
@@ -142,7 +143,7 @@ export const buildWorkspaceArchive = async () => {
     prisma.document.findMany({
       where: ACTIVE,
       select: {
-        id: true, title: true, type: true, text: true, icon: true, cover: true, public: true, parentId: true, folderId: true, created_at: true,
+        id: true, title: true, type: true, text: true, icon: true, cover: true, public: true, parentId: true, folderId: true, position: true, created_at: true,
         images: { select: { id: true, filename: true, mimeType: true, size: true, width: true, height: true } },
         files: { select: { id: true, filename: true, mimeType: true, size: true } },
       },
@@ -203,6 +204,7 @@ export const buildWorkspaceArchive = async () => {
       // A parent or folder outside the export (in the trash) leaves the page at the root.
       parentId: doc.parentId !== null && pageIds.has(doc.parentId) ? doc.parentId : null,
       folderId: doc.folderId !== null && folderIds.has(doc.folderId) ? doc.folderId : null,
+      position: doc.position,
       created_at: doc.created_at.toISOString(),
       content: `content/${doc.id}.txt`,
       readable,
@@ -329,6 +331,7 @@ const readManifest = (entries: Record<string, Uint8Array>): Manifest => {
       id: doc.id as number, title, type: doc.type as DocumentType, icon, cover, public: doc.public === true,
       parentId: parentId as number | null,
       folderId: folderId !== null && folderIds.has(folderId as number) ? (folderId as number) : null,
+      ...(Number.isSafeInteger(doc.position) && { position: doc.position as number }),
       created_at: typeof doc.created_at === "string" ? doc.created_at : new Date().toISOString(),
       content: doc.content,
       readable: "",
@@ -387,7 +390,7 @@ export const importWorkspaceArchive = async (archive: Uint8Array, userId: number
           const parentId = doc.parentId === null ? null : pageIds.get(doc.parentId)!;
           const folderId = parentId === null && doc.folderId !== null ? folderIds.get(doc.folderId)! : null;
           const row = await tx.document.create({
-            data: { title: doc.title, type: doc.type, icon: doc.icon, cover: doc.cover, public: doc.public, parentId, folderId, authorId: userId, lastEditorId: userId },
+            data: { title: doc.title, type: doc.type, icon: doc.icon, cover: doc.cover, public: doc.public, parentId, folderId, position: doc.position ?? 0, authorId: userId, lastEditorId: userId },
             select: { id: true },
           });
           pageIds.set(doc.id, row.id);

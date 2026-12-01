@@ -90,7 +90,7 @@ describe("read_page", () => {
       summary: "Page lue : « Notes »",
       output: { id: 3, title: "Notes", type: "TEXT", public: false, parentId: 2, path: ["Racine", "Parent"], children: [{ id: 4, title: "Enfant", type: "TODO" }], backlinks: [{ id: 8, title: "Mentionne" }], text: "Corps" },
     });
-    expect(db.document.findMany).toHaveBeenCalledWith({ where: { parentId: 3, deleted_at: null }, select: { id: true, title: true, type: true } });
+    expect(db.document.findMany).toHaveBeenCalledWith({ where: { parentId: 3, deleted_at: null }, select: { id: true, title: true, type: true }, orderBy: [{ position: "asc" }, { created_at: "asc" }] });
   });
 
   it("truncates very long text pages with a note", async () => {
@@ -132,7 +132,7 @@ describe("create_page", () => {
     const context = ctx();
     const result = await run("create_page", { title: "Nouvelle", text: "# Hello" }, context);
     expect(result).toEqual({ ok: true, output: { id: 9, title: "Nouvelle", parentId: null }, summary: "Page créée : « Nouvelle »" });
-    expect(db.document.create).toHaveBeenCalledWith({ data: { title: "Nouvelle", type: "TEXT", text: "# Hello", author: { connect: { id: 7 } }, lastEditor: { connect: { id: 7 } } } });
+    expect(db.document.create).toHaveBeenCalledWith({ data: { title: "Nouvelle", type: "TEXT", position: 0, text: "# Hello", author: { connect: { id: 7 } }, lastEditor: { connect: { id: 7 } } } });
     expect([...context.changed]).toEqual([9]);
     expect(db.document.update).not.toHaveBeenCalled();
   });
