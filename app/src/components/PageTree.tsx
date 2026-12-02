@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { useConfirm } from "../hooks/useConfirm";
+import { setFavorite, useShortcuts } from "../hooks/useShortcuts";
 import { DOCUMENTS_CHANGED, notifyDocumentsChanged } from "../utils/documentEvents";
 import { docTypeStyles } from "../utils/docTypes";
 import { type FolderRow } from "../utils/folders";
@@ -70,6 +71,8 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [confirm, confirmDialog] = useConfirm();
+  const shortcuts = useShortcuts();
+  const favorites = new Set((shortcuts?.favorites ?? []).map((page) => page.id));
   const [pages, setPages] = useState<PageRow[]>([]);
   const [folders, setFolders] = useState<FolderRow[]>([]);
   const [reload, setReload] = useState(0);
@@ -78,7 +81,8 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [openFolders, setOpenFolders] = useState<Set<number>>(loadOpenFolders);
-  const [menuFor, setMenuFor] = useState<number | null>(null);
+  // Open "…" menu: `f<id>` for a folder, `p<id>` for a page.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [movingFolder, setMovingFolder] = useState<FolderRow | null>(null);
   const [dropTarget, setDropTarget] = useState<number | "root" | null>(null);
@@ -220,6 +224,31 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
     if (res.ok) refresh();
   };
 
+  const countDescendants = (id: number, seen = new Set<number>()): number =>
+    (subPages.get(id) ?? []).reduce((total, kid) => (seen.has(kid.id) ? total : total + 1 + countDescendants(kid.id, seen.add(kid.id))), 0);
+
+  const deletePage = async (page: PageRow) => {
+    setMenuFor(null);
+    const title = page.title || "Sans titre";
+    const below = countDescendants(page.id);
+    const ok = await confirm({
+      title: `Supprimer « ${title} » ?`,
+      message: below
+        ? `« ${title} » et ${below > 1 ? `ses ${below} sous-pages` : "sa sous-page"} iront dans la corbeille. Vous pourrez les restaurer pendant 30 jours.`
+        : `« ${title} » ira dans la corbeille. Vous pourrez la restaurer pendant 30 jours.`,
+      confirmLabel: "Supprimer",
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch(`/api/documents/${page.id}`, { method: "DELETE" });
+    if (!res.ok) return;
+    // Leaving a page that just went to the trash (or one of its sub-pages).
+    let shown = pageById.get(currentId);
+    while (shown && shown.id !== page.id) shown = pageById.get(shown.parentId ?? NaN);
+    if (shown) navigate(page.parentId ? `/document/${page.parentId}` : "/dashboard");
+    refresh();
+  };
+
   const movePage = async (id: number, folderId: number | null) => {
     const page = pageById.get(id);
     if (!page || (page.parentId === null && page.folderId === folderId)) return;
@@ -353,10 +382,34 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
               <Link to={`/document/${page.id}`} title={page.title || "Sans titre"} className="min-w-0 flex-1 truncate py-1" draggable={false}>
                 {page.title || "Sans titre"}
               </Link>
-              {canCreate && (
-                <button type="button" onClick={() => createPage({ parentId: page.id })} aria-label={`Ajouter une sous-page à ${page.title || "Sans titre"}`} title="Ajouter une sous-page" className={hoverButton}>
-                  <Svg>{plus}</Svg>
-                </button>
+              <button
+                type="button"
+                onClick={() => setMenuFor(menuFor === `p${page.id}` ? null : `p${page.id}`)}
+                aria-label={`Actions de la page ${page.title || "Sans titre"}`}
+                aria-haspopup="menu"
+                aria-expanded={menuFor === `p${page.id}`}
+                title="Actions"
+                className={`${hoverButton} ${menuFor === `p${page.id}` ? "opacity-100" : ""}`}
+              >
+                <Svg><path d="M5 12h.01M12 12h.01M19 12h.01" /></Svg>
+              </button>
+              {menuFor === `p${page.id}` && (
+                <div ref={menuRef} role="menu" aria-label={`Actions de la page ${page.title || "Sans titre"}`} className="absolute right-0 top-full z-30 mt-1 flex w-52 flex-col rounded-xl bg-paper p-1 text-sm font-normal shadow-[0_12px_32px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]">
+                  {canCreate && (
+                    <MenuItem onClick={() => { setMenuFor(null); void createPage({ parentId: page.id }); }}>
+                      <Svg>{plus}</Svg>Créer une sous-page
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={() => { setMenuFor(null); void setFavorite(page.id, !favorites.has(page.id)); }}>
+                    <Svg><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" /></Svg>
+                    {favorites.has(page.id) ? "Retirer des favoris" : "Ajouter aux favoris"}
+                  </MenuItem>
+                  {canDelete && (
+                    <MenuItem danger onClick={() => void deletePage(page)}>
+                      <Svg><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></Svg>Supprimer
+                    </MenuItem>
+                  )}
+                </div>
               )}
             </div>
             {open && kids.length > 0 && <div role="group">{renderPages(kids, depth + 1, new Set(seen).add(page.id))}</div>}
@@ -412,16 +465,16 @@ export const PageTree = ({ footer }: { footer?: ReactNode } = {}) => {
               {(canCreate || canModify || canDelete) && renaming !== folder.id && (
                 <button
                   type="button"
-                  onClick={() => setMenuFor(menuFor === folder.id ? null : folder.id)}
+                  onClick={() => setMenuFor(menuFor === `f${folder.id}` ? null : `f${folder.id}`)}
                   aria-label={`Actions du dossier ${folder.name}`}
                   aria-haspopup="menu"
-                  aria-expanded={menuFor === folder.id}
-                  className={`${hoverButton} ${menuFor === folder.id ? "opacity-100" : ""}`}
+                  aria-expanded={menuFor === `f${folder.id}`}
+                  className={`${hoverButton} ${menuFor === `f${folder.id}` ? "opacity-100" : ""}`}
                 >
                   <Svg><path d="M5 12h.01M12 12h.01M19 12h.01" /></Svg>
                 </button>
               )}
-              {menuFor === folder.id && (
+              {menuFor === `f${folder.id}` && (
                 <div ref={menuRef} role="menu" className="absolute right-0 top-full z-30 mt-1 flex w-48 flex-col rounded-xl bg-paper p-1 text-sm shadow-[0_12px_32px_-12px_rgba(28,27,25,0.35),0_0_0_1px_var(--color-line-strong)]">
                   {canCreate && <MenuItem onClick={() => createFolder(folder.id)}>Nouveau sous-dossier</MenuItem>}
                   {canModify && <MenuItem onClick={() => { setMenuFor(null); setRenaming(folder.id); }}>Renommer</MenuItem>}
@@ -486,7 +539,7 @@ const MenuItem = ({ children, onClick, danger = false }: { children: ReactNode; 
     type="button"
     role="menuitem"
     onClick={onClick}
-    className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-left transition ${danger ? "text-danger-ink hover:bg-danger-tint" : "text-ink-2 hover:bg-paper-soft hover:text-ink"}`}
+    className={`flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition ${danger ? "text-danger-ink hover:bg-danger-tint" : "text-ink-2 hover:bg-paper-soft hover:text-ink"}`}
   >
     {children}
   </button>
