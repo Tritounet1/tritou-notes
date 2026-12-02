@@ -41,7 +41,7 @@ export const ShortcutsWidget = ({ recents, favorites }: { recents: ShortcutPage[
       }
     >
       {list.length ? (
-        <ul className="-mx-0.5 grid gap-x-4 sm:grid-cols-2">
+        <ul className="-mx-0.5 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           {list.slice(0, 8).map((page) => (
             <Row key={page.id} page={page} when={tab === "recents" ? (page.visited_at ?? page.last_update) : undefined} />
           ))}
